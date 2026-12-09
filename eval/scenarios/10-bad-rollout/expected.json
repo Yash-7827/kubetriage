@@ -1,4 +1,5 @@
 {
   "rootCause": "bad-rollout",
-  "expectedPath": "rules"
+  "expectedPath": "rules",
+  "target": "deployment/checkout"
 }

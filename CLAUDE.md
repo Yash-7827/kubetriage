@@ -38,7 +38,7 @@ eval/
 ```
 
 ## Conventions
-- TypeScript strict, ESM, Node 20. Zod for every external boundary (K8s data, LLM I/O, HTTP).
+- TypeScript strict, ESM, Node 22 (>= 22.19: `@kubernetes/client-node` 2.x needs it via undici 8). Zod for every external boundary (K8s data, LLM I/O, HTTP).
 - Rules are pure: `(bundle: EvidenceBundle) => RuleResult | null`. No I/O inside rules.
 - Logging: pino, JSON, include `traceId`. Log tokens, cost, path (`rules`|`llm`|`fallback`), durationMs.
 - Tests: vitest. Every rule has unit tests built from fixture bundles in `test/fixtures/`.

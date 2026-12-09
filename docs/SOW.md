@@ -142,7 +142,7 @@ Scenarios are deployed to Docker Desktop Kubernetes locally (and `kind` in CI), 
 
 | Choice | Why | Alternative considered |
 | --- | --- | --- |
-| TypeScript / Node 20 | Strong typing for the evidence schema; matches existing production experience | Python (better ML ecosystem, but not needed here) |
+| TypeScript / Node 22 | Strong typing for the evidence schema; matches existing production experience | Python (better ML ecosystem, but not needed here) |
 | `@kubernetes/client-node` | Official client, works on every distribution | Shelling out to `kubectl` (fragile, harder to test) |
 | Fastify | Lightweight, built-in schema validation | Express |
 | Zod | Validates LLM tool I/O and report schema | Hand-written guards |

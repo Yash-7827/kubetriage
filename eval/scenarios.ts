@@ -10,6 +10,8 @@ export const EVAL_LABEL_VALUE = "kubetriage-eval";
 export const ExpectedSchema = z.strictObject({
   rootCause: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "kebab-case label"),
   expectedPath: z.enum(["rules", "llm"]),
+  /** What to triage inside the scenario namespace: `deployment/<name>` (the failing workload). */
+  target: z.string().regex(/^deployment\/[a-z0-9]([-a-z0-9]*[a-z0-9])?$/, "deployment/<name>"),
 });
 export type Expected = z.infer<typeof ExpectedSchema>;
 
