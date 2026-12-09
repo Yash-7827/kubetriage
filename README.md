@@ -2,8 +2,8 @@
 
 Read-only, evidence-cited incident triage for Kubernetes. See [`docs/SOW.md`](docs/SOW.md) for the full spec.
 
-> Status: evidence collector, redactor and deterministic rules are implemented; the rule engine,
-> LLM agent, verifier and reports are not yet.
+> Status: evidence collector, redactor, rules, rule engine, LLM provider layer and agent are
+> implemented; the verifier, reports and the `triage` command are not yet.
 
 ## Quick start (local, Docker Desktop)
 
@@ -23,6 +23,35 @@ make scenarios-down    # deletes only the labelled kt-* namespaces
 Every Makefile target passes `--context "$KUBE_CONTEXT"` explicitly (default `docker-desktop`) and
 refuses any context other than `docker-desktop` or `kind-kubetriage`. Your current kube context is
 never read or changed. CI uses kind (`KUBE_CONTEXT=kind-kubetriage make kind-up`).
+
+## LLM agent
+
+When the rule engine is `ambiguous`, the agent (`src/agent/`) gets the redacted bundle plus the
+rule hints. It can fetch more evidence with five read-only tools, each limited to the target's
+namespace: `get_events`, `get_logs(previous, tail)`, `get_owner`, `get_rollout_history` and
+`get_node_conditions`. Fetched evidence is redacted and given an evidence id. The agent answers
+through a `submit_finding` tool, and only claims that cite known evidence ids are kept.
+
+Every run is bounded by a step limit, a total token budget, a dollar cap and a deadline. On a
+timeout, provider error, refusal or exhausted budget it returns a `fallback` outcome
+(`llm_unavailable` or `budget_exhausted`) instead of throwing, so triage can fall back to the
+rules.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KUBETRIAGE_LLM_PROVIDER` | `anthropic` | `anthropic` (credentials: `ant auth login` or `ANTHROPIC_API_KEY`) or `bedrock` (AWS credential chain, `AWS_REGION`) |
+| `KUBETRIAGE_LLM_MODEL` | `claude-opus-5-5` / `anthropic.claude-opus-5-5` | Model id |
+| `KUBETRIAGE_LLM_EFFORT` | `medium` | `low`, `medium` or `high` |
+| `KUBETRIAGE_LLM_PRICE` | built-in table | `<input>,<output>` USD per million tokens (set it for Bedrock or unlisted models) |
+| `KUBETRIAGE_AGENT_MAX_STEPS` | `6` | Model calls per triage (1-6) |
+| `KUBETRIAGE_AGENT_TOKEN_BUDGET` | `60000` | Tokens per triage, input (cached included) and output |
+| `KUBETRIAGE_AGENT_MAX_COST_USD` | `0.05` | Dollar cap per triage (SOW §7) |
+| `KUBETRIAGE_AGENT_TIMEOUT_MS` | `25000` | Deadline for the whole agent run |
+| `KUBETRIAGE_LLM_CALL_TIMEOUT_MS` | `20000` | Timeout per model call |
+| `KUBETRIAGE_LLM_MAX_TOKENS_PER_CALL` | `4096` | Output cap per call |
+
+`make agent-eval` runs collect, rules and agent on deployed scenarios 11 and 12
+(`SCENARIOS="11 12"`) and writes `eval/agent-results.json`. It calls the LLM, so it costs money.
 
 ## Eval scenarios
 

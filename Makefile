@@ -10,7 +10,7 @@ KIND_CLUSTER     := kubetriage
 
 .DEFAULT_GOAL := help
 
-.PHONY: help guard-context cluster-check scenarios scenarios-down fixtures eval test lint build kind-up
+.PHONY: help guard-context cluster-check scenarios scenarios-down fixtures eval agent-eval test lint build kind-up
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -50,6 +50,9 @@ scenarios-down: guard-context ## Delete only namespaces labelled $(EVAL_LABEL)
 
 fixtures: cluster-check ## Save a redacted evidence bundle per scenario to test/fixtures/scenarios/
 	KUBE_CONTEXT="$(KUBE_CONTEXT)" npx tsx eval/capture-fixtures.ts
+
+agent-eval: cluster-check ## Run the LLM agent on scenarios 11 and 12 (costs money; SCENARIOS="11 12")
+	KUBE_CONTEXT="$(KUBE_CONTEXT)" npx tsx eval/agent-run.ts $(SCENARIOS)
 
 eval: cluster-check ## Run triage on every scenario and write eval/results.md
 	npx tsx eval/run.ts
