@@ -10,6 +10,8 @@ export interface LogRequest {
   previous: boolean;
   tailLines: number;
   limitBytes: number;
+  /** Aborts the underlying request (collection deadline). */
+  signal?: AbortSignal;
 }
 
 /**

@@ -22,11 +22,18 @@ export interface RedactionResult {
 export const marker = (kind: RedactionKind): string => `[REDACTED:${kind}]`;
 
 /**
- * Key names whose values are secrets, in `KEY=value`, `key: value`, `"key": "value"` and env vars.
- * Deliberately excludes bare `pass`, `auth` and `key` (too many false hits: "passed", "author",
- * `secretKeyRef.key`).
+ * Key names whose values are secrets, in `KEY=value`, `key: value`, `"key": "value"`, `--flag value`
+ * and env vars. `pass` only as a whole word part (`DB_PASS`, not "passed"/"bypass"); `key` only as a
+ * suffix after a separator (`SIGNING_KEY`, `tls.key`, not `secretKeyRef` or a field called `key`).
+ * Bare `auth` is excluded ("author").
  */
-export const SECRET_KEY_RE = /(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|credentials?|authorization|auth[_-]?token|session[_-]?id|cookie)/i;
+export const SECRET_KEY_RE =
+  /(?:password|passwd|passphrase|(?<![A-Za-z])pass(?![A-Za-z])|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|credentials?|authorization|auth[_-]?token|session[_-]?id|cookie|[_.-]key(?![A-Za-z]))/i;
+
+/** A command-line flag naming a secret whose value is the next argument (`--password`, `-token`). */
+export function isSecretFlag(arg: string): boolean {
+  return /^--?[A-Za-z0-9_.-]+$/.test(arg) && SECRET_KEY_RE.test(arg) && !/(?:file|path|dir)$/i.test(arg);
+}
 
 interface Pattern {
   kind: RedactionKind;
@@ -64,8 +71,8 @@ const PATTERNS: Pattern[] = [
   },
   {
     kind: "url-password",
-    // scheme://user:password@host  -> keep user and host, drop the password.
-    re: /\b([a-z][a-z0-9+.-]*:\/\/[^\s:/@]+:)([^\s@/]+)(@)/gi,
+    // scheme://user:password@host and scheme://:password@host -> keep user and host.
+    re: /\b([a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:)([^\s@/]+)(@)/gi,
     replace: (_m, pre = "", pw = "", at = "") => (pw.startsWith("[REDACTED") ? `${pre}${pw}${at}` : `${pre}${marker("url-password")}${at}`),
   },
   {
@@ -83,6 +90,15 @@ const PATTERNS: Pattern[] = [
       if (/^(null|true|false|none|\{|\[)$/i.test(bare)) return m;
       const q = value.startsWith('"') ? '"' : value.startsWith("'") ? "'" : "";
       return `${key}${sep}${q}${marker("env-secret")}${q}`;
+    },
+  },
+  {
+    kind: "env-secret",
+    // `--password hunter2`: a secret-named flag followed by its value after whitespace.
+    re: new RegExp(String.raw`(^|\s)(--?[A-Za-z0-9_.-]*` + SECRET_KEY_RE.source + String.raw`[A-Za-z0-9_.-]*)([ \t]+)([^\s-][^\s]*)`, "gi"),
+    replace: (m, lead = "", flag = "", sp = "", value = "") => {
+      if (value.startsWith("[REDACTED") || /(?:file|path|dir)$/i.test(flag)) return m;
+      return `${lead}${flag}${sp}${marker("env-secret")}`;
     },
   },
 ];

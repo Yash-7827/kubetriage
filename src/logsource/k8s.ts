@@ -1,4 +1,5 @@
 import type { CoreV1Api } from "@kubernetes/client-node";
+import { withSignal } from "../collector/kube.js";
 import type { LogRequest, LogSource } from "./types.js";
 
 /** Reads container logs through the Kubernetes API (`get pods/log`). */
@@ -13,6 +14,6 @@ export class K8sLogSource implements LogSource {
       previous: req.previous,
       tailLines: req.tailLines,
       limitBytes: req.limitBytes,
-    });
+    }, withSignal(req.signal));
   }
 }

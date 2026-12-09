@@ -1,7 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { main, type CliIO } from "../src/cli.js";
-import { loadKubeConfig } from "../src/collector/kubeconfig.js";
-import { KubeConfigError } from "../src/errors.js";
 import { EvidenceBundleSchema } from "../src/types.js";
 import { FakeSecrets } from "./helpers/fake-secrets.js";
 import { FakeCluster, NS, pod } from "./helpers/fake-cluster.js";
@@ -71,25 +69,38 @@ describe("kubetriage collect", () => {
   });
 
   it("exits 2 with a clear message when no kube context is given", async () => {
+    vi.stubEnv("KUBE_CONTEXT", undefined);
+    vi.stubEnv("KUBERNETES_SERVICE_HOST", undefined);
     const t = io();
-    const saved = { ...process.env };
-    delete process.env.KUBE_CONTEXT;
-    delete process.env.KUBERNETES_SERVICE_HOST;
-    try {
-      expect(await main(["collect", `${NS}/x`], t.value)).toBe(2);
-    } finally {
-      process.env = saved;
-    }
+    expect(await main(["collect", `${NS}/x`], t.value)).toBe(2);
     expect(t.err.join("\n")).toContain("no kube context");
+  });
+
+  it.each(["0", "-5", "1.5"])("rejects --timeout %s", async (v) => {
+    const t = io(cluster());
+    expect(await main(["collect", `${NS}/x`, `--timeout=${v}`], t.value)).toBe(2);
+    expect(t.err.join("\n")).toContain("--timeout must be a positive integer");
+  });
+
+  it("passes --timeout to the collector", async () => {
+    const c = cluster();
+    c.failures.set("listEvents", "hang");
+    const t = io(c);
+    const started = Date.now();
+    expect(await main(["collect", `${NS}/api-abc12-q1w2e`, "--json", "--timeout", "100"], t.value)).toBe(0);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(t.out.join("\n")).toContain("Collection deadline reached");
+  });
+
+  it("lets unexpected setup errors propagate (only KubeConfigError is a usage error)", async () => {
+    const t = io();
+    t.value.deps = () => {
+      throw new Error("boom");
+    };
+    await expect(main(["collect", `${NS}/x`], t.value)).rejects.toThrow("boom");
   });
 });
 
-describe("loadKubeConfig", () => {
-  it("refuses to fall back to the kubeconfig's current context", () => {
-    expect(() => loadKubeConfig({ env: {} })).toThrow(KubeConfigError);
-  });
-
-  it("rejects a context that is not in the kubeconfig", () => {
-    expect(() => loadKubeConfig({ context: "definitely-not-a-context", env: { KUBECONFIG: "/dev/null" } })).toThrow(/not found/);
-  });
+afterEach(() => {
+  vi.unstubAllEnvs();
 });

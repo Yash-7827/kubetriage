@@ -34,12 +34,17 @@ export class FakeCluster implements ClusterReader, LogSource {
   /** key: `${pod}/${container}:${current|previous}` */
   logs = new Map<string, string>();
   failures = new Map<Method, number | "hang">();
-  calls: Array<{ method: Method; args: unknown[] }> = [];
+  calls: Array<{ method: Method; args: unknown[]; signal: AbortSignal | undefined }> = [];
 
-  private async run<T>(method: Method, args: unknown[], fn: () => T): Promise<T> {
-    this.calls.push({ method, args });
+  private async run<T>(method: Method, args: unknown[], fn: () => T, signal?: AbortSignal): Promise<T> {
+    this.calls.push({ method, args, signal });
     const f = this.failures.get(method);
-    if (f === "hang") return new Promise<T>(() => {});
+    // A hung request ends only when the caller aborts it, like a real socket.
+    if (f === "hang") {
+      return new Promise<T>((_, reject) => {
+        signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+      });
+    }
     if (typeof f === "number") throw new HttpError(f);
     return fn();
   }
@@ -57,13 +62,13 @@ export class FakeCluster implements ClusterReader, LogSource {
     });
   }
 
-  getPod(ns: string, name: string) {
-    return this.run("getPod", [ns, name], () => this.one(this.pods, ns, name));
+  getPod(ns: string, name: string, signal?: AbortSignal) {
+    return this.run("getPod", [ns, name], () => this.one(this.pods, ns, name), signal);
   }
-  listPods(ns: string, sel: string) {
-    return this.run("listPods", [ns, sel], () => this.pods.filter((p) => p.metadata?.namespace === ns && this.matches(p.metadata?.labels, sel)));
+  listPods(ns: string, sel: string, signal?: AbortSignal) {
+    return this.run("listPods", [ns, sel], () => this.pods.filter((p) => p.metadata?.namespace === ns && this.matches(p.metadata?.labels, sel)), signal);
   }
-  listEvents(ns: string, fieldSelector: string) {
+  listEvents(ns: string, fieldSelector: string, signal?: AbortSignal) {
     return this.run("listEvents", [ns, fieldSelector], () => {
       const want = Object.fromEntries(fieldSelector.split(",").map((kv) => kv.split("=") as [string, string]));
       return this.events.filter(
@@ -72,37 +77,41 @@ export class FakeCluster implements ClusterReader, LogSource {
           (want["involvedObject.kind"] === undefined || e.involvedObject.kind === want["involvedObject.kind"]) &&
           (want["involvedObject.name"] === undefined || e.involvedObject.name === want["involvedObject.name"]),
       );
-    });
+    }, signal);
   }
-  getReplicaSet(ns: string, name: string) {
-    return this.run("getReplicaSet", [ns, name], () => this.one(this.replicaSets, ns, name));
+  getReplicaSet(ns: string, name: string, signal?: AbortSignal) {
+    return this.run("getReplicaSet", [ns, name], () => this.one(this.replicaSets, ns, name), signal);
   }
-  listReplicaSets(ns: string, sel: string) {
-    return this.run("listReplicaSets", [ns, sel], () =>
-      this.replicaSets.filter((r) => r.metadata?.namespace === ns && this.matches(r.metadata?.labels, sel)),
+  listReplicaSets(ns: string, sel: string, signal?: AbortSignal) {
+    return this.run(
+      "listReplicaSets",
+      [ns, sel],
+      () => this.replicaSets.filter((r) => r.metadata?.namespace === ns && this.matches(r.metadata?.labels, sel)),
+      signal,
     );
   }
-  getDeployment(ns: string, name: string) {
-    return this.run("getDeployment", [ns, name], () => this.one(this.deployments, ns, name));
+  getDeployment(ns: string, name: string, signal?: AbortSignal) {
+    return this.run("getDeployment", [ns, name], () => this.one(this.deployments, ns, name), signal);
   }
-  getNode(name: string) {
-    return this.run("getNode", [name], () => this.one(this.nodes, undefined, name));
+  getNode(name: string, signal?: AbortSignal) {
+    return this.run("getNode", [name], () => this.one(this.nodes, undefined, name), signal);
   }
-  listNodes(limit: number) {
-    return this.run("listNodes", [limit], () => this.nodes.slice(0, limit));
+  listNodes(limit: number, signal?: AbortSignal) {
+    return this.run("listNodes", [limit], () => this.nodes.slice(0, limit), signal);
   }
-  listResourceQuotas(ns: string) {
-    return this.run("listResourceQuotas", [ns], () => this.quotas.filter((q) => q.metadata?.namespace === ns));
+  listResourceQuotas(ns: string, signal?: AbortSignal) {
+    return this.run("listResourceQuotas", [ns], () => this.quotas.filter((q) => q.metadata?.namespace === ns), signal);
   }
-  getConfigMap(ns: string, name: string) {
-    return this.run("getConfigMap", [ns, name], () => this.one(this.configMaps, ns, name));
+  getConfigMap(ns: string, name: string, signal?: AbortSignal) {
+    return this.run("getConfigMap", [ns, name], () => this.one(this.configMaps, ns, name), signal);
   }
   tail(req: LogRequest) {
-    return this.run("tail", [req], () => {
+    const { signal, ...args } = req;
+    return this.run("tail", [args], () => {
       const log = this.logs.get(`${req.pod}/${req.container}:${req.previous ? "previous" : "current"}`);
       if (log === undefined) throw new HttpError(400);
       return log;
-    });
+    }, signal);
   }
 }
 

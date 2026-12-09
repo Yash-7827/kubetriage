@@ -15,7 +15,8 @@ const USAGE = `usage:
   kubetriage <ns>/<pod> | <ns>/deployment/<name>
   kubetriage collect <ns>/<pod> | <ns>/deployment/<name> [--json] [--context <name>] [--timeout <ms>]
 
-  --context   kube context to use (default: $KUBE_CONTEXT; the kubeconfig's current context is never used)
+  --context   kube context to use (default: $KUBE_CONTEXT; the kubeconfig's current context is never used).
+              With neither, inside a pod (KUBERNETES_SERVICE_HOST set) the pod's ServiceAccount is used.
   --json      print the redacted evidence bundle as JSON
   --timeout   collection deadline in milliseconds (default 15000)`;
 

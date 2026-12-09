@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { looksRandom, redactBundle, redactText, shannonEntropy } from "../src/redact/index.js";
+import { loadRedactedBundle, looksRandom, redactBundle, redactText, shannonEntropy } from "../src/redact/index.js";
 import type { EvidenceBundle } from "../src/types.js";
 import { FakeSecrets } from "./helpers/fake-secrets.js";
 
@@ -209,5 +209,168 @@ describe("redactBundle", () => {
   it("is idempotent on bundles", () => {
     const again = redactBundle(out);
     expect(again.items).toEqual(out.items);
+  });
+});
+
+describe("security review fixes (gaps A-D)", () => {
+  const pw = f.token(16);
+  const bundleWith = (items: EvidenceBundle["items"]): EvidenceBundle => ({
+    schemaVersion: 1,
+    target: { kind: "pod", namespace: "ns", name: "p" },
+    collectedAt: "2026-12-09T15:00:00.000Z",
+    durationMs: 0,
+    redaction: { applied: false, counts: {} },
+    items,
+  });
+
+  it("A: ConfigMap entries named like schema identifiers (type, kind, id, status, pod) are still redacted", () => {
+    const out = redactBundle(
+      bundleWith([
+        {
+          id: "ev:configmap:c",
+          kind: "configmap",
+          summary: "ConfigMap c",
+          data: {
+            name: "c",
+            truncatedKeys: [],
+            data: {
+              type: `Bearer ${pw}`,
+              kind: `postgres://u:${pw}@db`,
+              id: `password=${pw}`,
+              status: f.token(32),
+              pod: "web-1",
+            },
+          },
+        },
+      ]),
+    );
+    const json = JSON.stringify(out);
+    expect(json).not.toContain(pw);
+    const cm = out.items[0];
+    expect(cm?.kind === "configmap" && cm.data.data.pod).toBe("web-1");
+  });
+
+  it("A: node labels are cluster data too", () => {
+    const out = redactBundle(
+      bundleWith([
+        {
+          id: "ev:node:n",
+          kind: "node",
+          summary: "Node n",
+          data: { name: "n", unschedulable: false, conditions: [], capacity: {}, allocatable: {}, taints: [], labels: { kind: `token=${pw}`, "kubernetes.io/hostname": "n" } },
+        },
+      ]),
+    );
+    expect(JSON.stringify(out)).not.toContain(pw);
+    const n = out.items[0];
+    expect(n?.kind === "node" && n.data.labels["kubernetes.io/hostname"]).toBe("n");
+  });
+
+  it("A: schema identifier fields on structured evidence are still left alone", () => {
+    const out = redactBundle(bundleWith([{ id: "ev:notfound:pod:p", kind: "not-found", summary: "gone", data: { kind: "Pod", namespace: "ns", name: "p" } }]));
+    expect(out.items[0]?.data).toEqual({ kind: "Pod", namespace: "ns", name: "p" });
+  });
+
+  it("quota counts under keys like count/secrets are not mistaken for secrets", () => {
+    const out = redactBundle(bundleWith([{ id: "ev:quota:q", kind: "quota", summary: "q", data: { name: "q", hard: { secrets: "10", "count/secrets": "10" }, used: { secrets: "3" } } }]));
+    const q = out.items[0];
+    expect(q?.kind === "quota" && q.data).toMatchObject({ hard: { secrets: "10", "count/secrets": "10" }, used: { secrets: "3" } });
+  });
+
+  it.each([
+    ["B: DB_PASS=", `DB_PASS=${pw}`],
+    ["B: MYSQL_PASS:", `MYSQL_PASS: ${pw}`],
+    ["B: SIGNING_KEY=", `SIGNING_KEY=${pw}`],
+    ["B: tls.key:", `tls.key: ${pw}`],
+    ["C: --password <space> value", `app --password ${pw} --port 8080`],
+    ["C: -token <space> value", `run -token ${pw}`],
+    ["D: URL with empty user", `redis://:${pw}@redis:6379/0`],
+  ])("%s", (_name, input) => {
+    const { text } = redactText(input);
+    expect(text).not.toContain(pw);
+  });
+
+  it("C: keeps the rest of the command line", () => {
+    expect(redactText(`app --password ${pw} --port 8080`).text).toBe("app --password [REDACTED:env-secret] --port 8080");
+  });
+
+  it("D: keeps scheme and host of a URL with an empty user", () => {
+    expect(redactText(`redis://:${pw}@redis:6379/0`).text).toBe("redis://:[REDACTED:url-password]@redis:6379/0");
+  });
+
+  it("B: env vars and ConfigMap keys named *_PASS / *_KEY are redacted by name", () => {
+    const out = redactBundle(
+      bundleWith([
+        {
+          id: "ev:configmap:c",
+          kind: "configmap",
+          summary: "c",
+          data: { name: "c", truncatedKeys: [], data: { REDIS_PASS: "hunter2", SIGNING_KEY: "abcd", PASSPORT_REGION: "eu", MONKEY: "banana" } },
+        },
+      ]),
+    );
+    const cm = out.items[0];
+    expect(cm?.kind === "configmap" && cm.data.data).toEqual({
+      REDIS_PASS: "[REDACTED:env-secret]",
+      SIGNING_KEY: "[REDACTED:env-secret]",
+      PASSPORT_REGION: "eu",
+      MONKEY: "banana",
+    });
+  });
+
+  it("C: a secret flag and its value as separate command elements", () => {
+    const out = redactBundle(
+      bundleWith([
+        {
+          id: "ev:container:p/app",
+          kind: "container",
+          summary: "c",
+          data: {
+            pod: "p",
+            name: "app",
+            init: false,
+            image: "app:1",
+            ready: false,
+            restartCount: 0,
+            state: { kind: "running" },
+            requests: {},
+            limits: {},
+            ports: [],
+            command: ["app", "--password", pw, "--token-file", "/run/secrets/token", "--port", "8080"],
+            env: [],
+            envFrom: [],
+          },
+        },
+      ]),
+    );
+    const ctr = out.items[0];
+    expect(ctr?.kind === "container" && ctr.data.command).toEqual(["app", "--password", "[REDACTED:env-secret]", "--token-file", "/run/secrets/token", "--port", "8080"]);
+  });
+
+  it.each(["tests passed=12 failed=0", "bypass=true", "key: password", "--token-file /run/secrets/token", "monkey=banana"])(
+    "new rules leave %j alone",
+    (input) => {
+      expect(redactText(input).text).toBe(input);
+    },
+  );
+});
+
+describe("loadRedactedBundle", () => {
+  it("validates and re-redacts a bundle from disk", () => {
+    const secret = f.token(30);
+    const raw = {
+      schemaVersion: 1,
+      target: { kind: "pod", namespace: "ns", name: "p" },
+      collectedAt: "2026-12-09T15:00:00.000Z",
+      durationMs: 0,
+      redaction: { applied: true, counts: {} },
+      items: [{ id: "ev:error:1", kind: "collection-error", summary: `failed with token=${secret}`, data: { step: "x", message: "m" } }],
+    };
+    const b = loadRedactedBundle(raw);
+    expect(JSON.stringify(b)).not.toContain(secret);
+  });
+
+  it("rejects input that is not a bundle", () => {
+    expect(() => loadRedactedBundle({ items: [] })).toThrow();
   });
 });

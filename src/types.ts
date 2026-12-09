@@ -172,8 +172,9 @@ const ReferenceData = z.strictObject({
 
 const ConfigMapData = z.strictObject({
   name: z.string(),
-  /** Values are size-capped and redacted. */
+  /** Values are size-capped (4 KB) and redacted; at most 30 keys. */
   data: z.record(z.string(), z.string()),
+  /** Keys whose value was cut at 4 KB, or that were left out past the 30-key cap. */
   truncatedKeys: z.array(z.string()),
 });
 

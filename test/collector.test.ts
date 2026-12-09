@@ -331,3 +331,144 @@ describe("collected bundles survive redaction", () => {
     expect(red.redaction).toEqual({ applied: true, counts: {} });
   });
 });
+
+describe("collect: branches the first review found untested", () => {
+  const status = (name: string, state: object, extra: object = {}) => ({ name, image: "busybox:1.36.1", imageID: "", ready: false, restartCount: 0, state, ...extra });
+
+  it("records every kind of Secret/ConfigMap reference: envFrom, volumes, projected, imagePullSecrets, volume items", async () => {
+    const c = new FakeCluster();
+    c.pods.push(
+      pod(
+        "app",
+        "h1",
+        "p1",
+        {
+          containers: [{ name: "app", image: "busybox:1.36.1", envFrom: [{ secretRef: { name: "env-secret" } }, { configMapRef: { name: "env-config", optional: true } }] }],
+          volumes: [
+            { name: "tls", secret: { secretName: "tls-cert" } },
+            { name: "conf", configMap: { name: "nginx-conf", items: [{ key: "default.conf", path: "default.conf" }] } },
+            { name: "proj", projected: { sources: [{ secret: { name: "proj-secret" } }, { configMap: { name: "proj-config" } }] } },
+          ],
+          imagePullSecrets: [{ name: "regcred" }],
+        },
+        { phase: "Pending" },
+      ),
+    );
+    c.configMaps.push({ metadata: { name: "nginx-conf", namespace: NS }, data: { "other.conf": "x" } });
+    const b = await run(c, `${NS}/app-h1-p1`);
+    const refs = Object.fromEntries(ofKind(b, "reference").map((r) => [r.id, r.data]));
+    expect(Object.keys(refs).sort()).toEqual(
+      [
+        "ev:ref:configmap:env-config",
+        "ev:ref:configmap:nginx-conf",
+        "ev:ref:configmap:proj-config",
+        "ev:ref:secret:env-secret",
+        "ev:ref:secret:proj-secret",
+        "ev:ref:secret:regcred",
+        "ev:ref:secret:tls-cert",
+      ].sort(),
+    );
+    expect(refs["ev:ref:secret:env-secret"]?.usedBy).toEqual([{ container: "app", via: "envFrom", optional: false }]);
+    expect(refs["ev:ref:configmap:env-config"]?.usedBy).toEqual([{ container: "app", via: "envFrom", optional: true }]);
+    expect(refs["ev:ref:secret:regcred"]?.usedBy).toEqual([{ via: "imagePullSecret", optional: false }]);
+    // Volume items name keys; one that is absent is reported.
+    expect(refs["ev:ref:configmap:nginx-conf"]).toMatchObject({ exists: true, missingKeys: ["default.conf"] });
+    // Secrets are never looked up.
+    for (const id of ["ev:ref:secret:env-secret", "ev:ref:secret:tls-cert", "ev:ref:secret:proj-secret", "ev:ref:secret:regcred"]) expect(refs[id]?.exists).toBeNull();
+  });
+
+  it("caps ConfigMap values at 4 KB and keys at 30, lists what was cut, and summarises binaryData", async () => {
+    const c = new FakeCluster();
+    const data: Record<string, string> = { big: "x".repeat(5000) };
+    for (let i = 0; i < 35; i++) data[`k${String(i).padStart(2, "0")}`] = "v";
+    c.configMaps.push({ metadata: { name: "huge", namespace: NS }, data, binaryData: { "blob.bin": "QUJD" } });
+    c.pods.push(pod("app", "h1", "p1", { volumes: [{ name: "v", configMap: { name: "huge" } }] }, { phase: "Pending" }));
+    const b = await run(c, `${NS}/app-h1-p1`);
+    const cm = byId(b, "ev:configmap:huge");
+    if (cm?.kind !== "configmap") throw new Error("configmap evidence missing");
+    expect(Object.keys(cm.data.data)).toHaveLength(30);
+    expect(cm.data.data.big).toHaveLength(4096);
+    expect(cm.data.data["blob.bin"]).toBe("<binary, 4 base64 chars>");
+    // 37 keys sorted: big, blob.bin, k00..k34 -> k28..k34 are past the cap.
+    expect(cm.data.truncatedKeys).toEqual(["big", "k28", "k29", "k30", "k31", "k32", "k33", "k34"]);
+  });
+
+  it("reads at most 5 ConfigMaps; the rest are recorded with exists=null", async () => {
+    const c = new FakeCluster();
+    const names = ["cm1", "cm2", "cm3", "cm4", "cm5", "cm6"];
+    c.pods.push(pod("app", "h1", "p1", { volumes: names.map((n) => ({ name: n, configMap: { name: n } })) }, { phase: "Pending" }));
+    for (const n of names) c.configMaps.push({ metadata: { name: n, namespace: NS }, data: {} });
+    const b = await run(c, `${NS}/app-h1-p1`);
+    expect(c.calls.filter((x) => x.method === "getConfigMap")).toHaveLength(5);
+    const cm6 = byId(b, "ev:ref:configmap:cm6");
+    expect(cm6?.kind === "reference" && cm6.data.exists).toBeNull();
+  });
+
+  it("skips logs of init containers that completed, reads logs of a failed one", async () => {
+    const c = new FakeCluster();
+    c.pods.push(
+      pod(
+        "app",
+        "h1",
+        "p1",
+        { initContainers: [{ name: "migrate", image: "busybox:1.36.1" }, { name: "wait-db", image: "busybox:1.36.1" }] },
+        {
+          phase: "Pending",
+          initContainerStatuses: [
+            status("migrate", { terminated: { exitCode: 0, reason: "Completed" } }),
+            status("wait-db", { terminated: { exitCode: 1, reason: "Error" } }),
+          ],
+          containerStatuses: [status("app", { waiting: { reason: "PodInitializing" } })],
+        },
+      ),
+    );
+    c.logs.set("app-h1-p1/wait-db:current", "db not reachable\n");
+    const b = await run(c, `${NS}/app-h1-p1`);
+    const tailed = c.calls.filter((x) => x.method === "tail").map((x) => (x.args[0] as { container: string }).container);
+    expect(tailed).toEqual(["wait-db"]);
+    const init = byId(b, "ev:container:app-h1-p1/migrate");
+    expect(init?.kind === "container" && init.data.init).toBe(true);
+  });
+
+  it("records references from the pod template when a Deployment has no pods", async () => {
+    const c = new FakeCluster();
+    const d = deployment("api", { revision: 1 });
+    const tmpl = d.spec?.template.spec;
+    if (tmpl?.containers[0]) tmpl.containers[0].env = [{ name: "DB_PASSWORD", valueFrom: { secretKeyRef: { name: "db-credentials", key: "password" } } }];
+    c.deployments.push(d);
+    const b = await run(c, `${NS}/deployment/api`);
+    expect(ofKind(b, "pod")).toEqual([]);
+    expect(byId(b, "ev:ref:secret:db-credentials")).toBeDefined();
+  });
+
+  it("keeps only the newest 100 events, numbered oldest first", async () => {
+    const c = oomCluster();
+    c.events = [];
+    for (let i = 0; i < 120; i++) c.events.push(event("Pod", "report-worker-7d9f8c6b5-x2kq9", "BackOff", `event ${i}`, { at: i }));
+    const b = await run(c, `${NS}/report-worker-7d9f8c6b5-x2kq9`);
+    const events = ofKind(b, "event");
+    expect(events).toHaveLength(100);
+    expect(events[0]).toMatchObject({ id: "ev:event:1", data: { message: "event 20" } });
+    expect(events[99]).toMatchObject({ id: "ev:event:100", data: { message: "event 119" } });
+  });
+
+  it("handles a Deployment without matchLabels: no pod or ReplicaSet listing, no crash", async () => {
+    const c = new FakeCluster();
+    const d = deployment("odd", { revision: 1 });
+    if (d.spec) d.spec.selector = { matchExpressions: [{ key: "app", operator: "In", values: ["odd"] }] };
+    c.deployments.push(d);
+    const b = await run(c, `${NS}/deployment/odd`);
+    expect(byId(b, "ev:deployment:odd")).toBeDefined();
+    expect(c.calls.some((x) => x.method === "listPods" || x.method === "listReplicaSets")).toBe(false);
+  });
+
+  it("aborts the hung call's signal at the deadline (the request is cancelled, not abandoned)", async () => {
+    const c = oomCluster();
+    c.failures.set("listEvents", "hang");
+    await collect({ kind: "pod", namespace: NS, name: "report-worker-7d9f8c6b5-x2kq9" }, { reader: c, logs: c }, { timeoutMs: 50 });
+    const hung = c.calls.find((x) => x.method === "listEvents");
+    expect(hung?.signal?.aborted).toBe(true);
+    // Calls that finished in time were not aborted.
+    expect(c.calls.find((x) => x.method === "getPod")?.signal?.aborted).toBe(false);
+  });
+});

@@ -70,32 +70,34 @@ class Collection {
    * Runs one API read. 403 -> missing-permission evidence; 404 -> {ok:false,status:404} with no
    * evidence (the caller decides what a 404 means); anything else -> collection-error evidence.
    */
-  async call<T>(step: string, perm: Perm, fn: () => Promise<T>): Promise<Outcome<T>> {
+  async call<T>(step: string, perm: Perm, fn: (signal: AbortSignal) => Promise<T>): Promise<Outcome<T>> {
     const remaining = this.deadline - this.nowMs();
     if (remaining <= 0) {
       this.skipped.push(step);
       return { ok: false };
     }
-    let timer: NodeJS.Timeout | undefined;
+    // The deadline aborts the HTTP request itself (FR-2), so a hung API call cannot keep the
+    // process or a socket alive. Racing against `aborted` also covers readers that ignore it.
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(new CollectTimeout(step)), remaining);
+    const aborted = new Promise<never>((_, reject) => {
+      ac.signal.addEventListener("abort", () => reject(ac.signal.reason as Error), { once: true });
+    });
+    aborted.catch(() => undefined); // only observed through the race below
     try {
-      const value = await Promise.race([
-        fn(),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new CollectTimeout(step)), remaining);
-        }),
-      ]);
+      const value = await Promise.race([fn(ac.signal), aborted]);
       return { ok: true, value };
     } catch (err) {
+      if (ac.signal.aborted) {
+        this.skipped.push(step);
+        return { ok: false };
+      }
       const status = apiStatus(err);
       if (status === 403) {
         this.missingPermission(perm, errorMessage(err));
         return { ok: false, status };
       }
       if (status === 404) return { ok: false, status };
-      if (err instanceof CollectTimeout) {
-        this.skipped.push(step);
-        return { ok: false };
-      }
       this.add({
         id: `ev:error:${++this.errorSeq}`,
         kind: "collection-error",
@@ -104,7 +106,7 @@ class Collection {
       });
       return status === undefined ? { ok: false } : { ok: false, status };
     } finally {
-      if (timer) clearTimeout(timer);
+      clearTimeout(timer);
     }
   }
 
@@ -157,8 +159,8 @@ export async function collect(target: TriageTarget, deps: CollectDeps, opts: Col
   const ns = target.namespace;
 
   if (target.kind === "pod") {
-    const res = await c.call(`get pod ${target.name}`, { verb: "get", resource: "pods", namespace: ns, name: target.name }, () =>
-      deps.reader.getPod(ns, target.name),
+    const res = await c.call(`get pod ${target.name}`, { verb: "get", resource: "pods", namespace: ns, name: target.name }, (signal) =>
+      deps.reader.getPod(ns, target.name, signal),
     );
     if (res.ok) {
       await collectPod(c, deps, res.value);
@@ -177,8 +179,8 @@ export async function collect(target: TriageTarget, deps: CollectDeps, opts: Col
       await podEvents(c, deps, target.name);
     }
   } else {
-    const res = await c.call(`get deployment ${target.name}`, { verb: "get", resource: "deployments", namespace: ns, name: target.name }, () =>
-      deps.reader.getDeployment(ns, target.name),
+    const res = await c.call(`get deployment ${target.name}`, { verb: "get", resource: "deployments", namespace: ns, name: target.name }, (signal) =>
+      deps.reader.getDeployment(ns, target.name, signal),
     );
     if (res.ok) await collectDeployment(c, deps, res.value, opts.maxPods ?? 3);
     else if (res.status === 404) {
@@ -241,7 +243,7 @@ async function collectPod(c: Collection, deps: CollectDeps, pod: V1Pod): Promise
   const nodeName = pod.spec?.nodeName;
   if (nodeName && !c.seenNodes.has(nodeName)) {
     c.seenNodes.add(nodeName);
-    const res = await c.call(`get node ${nodeName}`, { verb: "get", resource: "nodes", name: nodeName }, () => deps.reader.getNode(nodeName));
+    const res = await c.call(`get node ${nodeName}`, { verb: "get", resource: "nodes", name: nodeName }, (signal) => deps.reader.getNode(nodeName, signal));
     if (res.ok) {
       const nd = map.nodeData(res.value);
       c.add({ id: `ev:node:${nd.name}`, kind: "node", summary: map.nodeSummary(nd), data: nd });
@@ -249,7 +251,7 @@ async function collectPod(c: Collection, deps: CollectDeps, pod: V1Pod): Promise
   } else if (!nodeName && !c.listedNodes) {
     // Unscheduled pod: the scheduler's verdict is in events; node capacity, taints and labels explain it.
     c.listedNodes = true;
-    const res = await c.call("list nodes", { verb: "list", resource: "nodes" }, () => deps.reader.listNodes(MAX_NODES_WHEN_PENDING));
+    const res = await c.call("list nodes", { verb: "list", resource: "nodes" }, (signal) => deps.reader.listNodes(MAX_NODES_WHEN_PENDING, signal));
     if (res.ok) {
       for (const n of res.value) {
         const nd = map.nodeData(n);
@@ -262,8 +264,8 @@ async function collectPod(c: Collection, deps: CollectDeps, pod: V1Pod): Promise
 
 async function containerLog(c: Collection, deps: CollectDeps, ns: string, pod: string, container: string, previous: boolean): Promise<void> {
   const which = previous ? "previous" : "current";
-  const res = await c.call(`read ${which} log of ${pod}/${container}`, { verb: "get", resource: "pods/log", namespace: ns, name: pod }, () =>
-    deps.logs.tail({ namespace: ns, pod, container, previous, tailLines: LOG_TAIL_LINES, limitBytes: LOG_LIMIT_BYTES }),
+  const res = await c.call(`read ${which} log of ${pod}/${container}`, { verb: "get", resource: "pods/log", namespace: ns, name: pod }, (signal) =>
+    deps.logs.tail({ namespace: ns, pod, container, previous, tailLines: LOG_TAIL_LINES, limitBytes: LOG_LIMIT_BYTES, signal }),
   );
   if (!res.ok) return;
   const { text, lineCount, truncated } = capLog(res.value);
@@ -299,8 +301,8 @@ async function podEvents(c: Collection, deps: CollectDeps, name: string): Promis
 
 async function objectEvents(c: Collection, deps: CollectDeps, kind: string, name: string): Promise<void> {
   const ns = c.target.namespace;
-  const res = await c.call(`list events for ${kind}/${name}`, { verb: "list", resource: "events", namespace: ns }, () =>
-    deps.reader.listEvents(ns, `involvedObject.kind=${kind},involvedObject.name=${name}`),
+  const res = await c.call(`list events for ${kind}/${name}`, { verb: "list", resource: "events", namespace: ns }, (signal) =>
+    deps.reader.listEvents(ns, `involvedObject.kind=${kind},involvedObject.name=${name}`, signal),
   );
   if (res.ok) c.addEvents(res.value);
 }
@@ -322,16 +324,16 @@ async function collectGonePodOwner(c: Collection, deps: CollectDeps, podName: st
 
 async function collectReplicaSetAndDeployment(c: Collection, deps: CollectDeps, rsName: string): Promise<void> {
   const ns = c.target.namespace;
-  const rs = await c.call(`get replicaset ${rsName}`, { verb: "get", resource: "replicasets", namespace: ns, name: rsName }, () =>
-    deps.reader.getReplicaSet(ns, rsName),
+  const rs = await c.call(`get replicaset ${rsName}`, { verb: "get", resource: "replicasets", namespace: ns, name: rsName }, (signal) =>
+    deps.reader.getReplicaSet(ns, rsName, signal),
   );
   if (!rs.ok) return;
   addReplicaSet(c, rs.value);
   await objectEvents(c, deps, "ReplicaSet", rsName);
   const dep = map.controllerOwner(rs.value.metadata?.ownerReferences);
   if (dep?.kind !== "Deployment") return;
-  const d = await c.call(`get deployment ${dep.name}`, { verb: "get", resource: "deployments", namespace: ns, name: dep.name }, () =>
-    deps.reader.getDeployment(ns, dep.name),
+  const d = await c.call(`get deployment ${dep.name}`, { verb: "get", resource: "deployments", namespace: ns, name: dep.name }, (signal) =>
+    deps.reader.getDeployment(ns, dep.name, signal),
   );
   if (!d.ok) return;
   addDeployment(c, d.value);
@@ -354,8 +356,8 @@ async function rolloutHistory(c: Collection, deps: CollectDeps, dep: V1Deploymen
   const ns = c.target.namespace;
   const selector = map.selectorString(dep);
   if (!selector) return [];
-  const res = await c.call(`list replicasets of ${dep.metadata?.name ?? ""}`, { verb: "list", resource: "replicasets", namespace: ns }, () =>
-    deps.reader.listReplicaSets(ns, selector),
+  const res = await c.call(`list replicasets of ${dep.metadata?.name ?? ""}`, { verb: "list", resource: "replicasets", namespace: ns }, (signal) =>
+    deps.reader.listReplicaSets(ns, selector, signal),
   );
   if (!res.ok) return [];
   const uid = dep.metadata?.uid;
@@ -377,7 +379,7 @@ async function collectDeployment(c: Collection, deps: CollectDeps, dep: V1Deploy
 
   const selector = map.selectorString(dep);
   if (!selector) return;
-  const res = await c.call(`list pods of ${name}`, { verb: "list", resource: "pods", namespace: ns }, () => deps.reader.listPods(ns, selector));
+  const res = await c.call(`list pods of ${name}`, { verb: "list", resource: "pods", namespace: ns }, (signal) => deps.reader.listPods(ns, selector, signal));
   if (!res.ok) return;
   const pods = res.value
     .filter((p) => {
@@ -448,8 +450,8 @@ async function collectReferences(c: Collection, deps: CollectDeps): Promise<void
     // (CLAUDE.md constraint 2). A missing Secret shows up in container state and events instead.
     if (ref.refKind === "ConfigMap" && configMapsRead < MAX_CONFIGMAPS) {
       configMapsRead++;
-      const res = await c.call(`get configmap ${ref.name}`, { verb: "get", resource: "configmaps", namespace: ns, name: ref.name }, () =>
-        deps.reader.getConfigMap(ns, ref.name),
+      const res = await c.call(`get configmap ${ref.name}`, { verb: "get", resource: "configmaps", namespace: ns, name: ref.name }, (signal) =>
+        deps.reader.getConfigMap(ns, ref.name, signal),
       );
       if (res.ok) {
         exists = true;
@@ -475,12 +477,23 @@ function addConfigMap(c: Collection, cm: V1ConfigMap): void {
   const name = cm.metadata?.name ?? "";
   const data: Record<string, string> = {};
   const truncatedKeys: string[] = [];
-  const entries = Object.entries(cm.data ?? {}).sort(([a], [b]) => a.localeCompare(b));
-  for (const [k, v] of entries.slice(0, CONFIGMAP_MAX_KEYS)) {
+  const entries = [
+    ...Object.entries(cm.data ?? {}).map(([k, v]) => ({ k, v, binary: false })),
+    ...Object.entries(cm.binaryData ?? {}).map(([k, v]) => ({ k, v, binary: true })),
+  ].sort((a, b) => a.k.localeCompare(b.k));
+  entries.forEach(({ k, v, binary }, i) => {
+    // Keys past the cap are listed as truncated, not silently dropped.
+    if (i >= CONFIGMAP_MAX_KEYS) {
+      truncatedKeys.push(k);
+      return;
+    }
+    if (binary) {
+      data[k] = `<binary, ${v.length} base64 chars>`;
+      return;
+    }
     if (v.length > CONFIGMAP_VALUE_LIMIT) truncatedKeys.push(k);
     data[k] = v.slice(0, CONFIGMAP_VALUE_LIMIT);
-  }
-  for (const [k, v] of Object.entries(cm.binaryData ?? {})) data[k] = `<binary, ${v.length} base64 chars>`;
+  });
   c.add({
     id: `ev:configmap:${name}`,
     kind: "configmap",
@@ -493,7 +506,7 @@ function addConfigMap(c: Collection, cm: V1ConfigMap): void {
 
 async function collectQuotas(c: Collection, deps: CollectDeps): Promise<void> {
   const ns = c.target.namespace;
-  const res = await c.call("list resourcequotas", { verb: "list", resource: "resourcequotas", namespace: ns }, () => deps.reader.listResourceQuotas(ns));
+  const res = await c.call("list resourcequotas", { verb: "list", resource: "resourcequotas", namespace: ns }, (signal) => deps.reader.listResourceQuotas(ns, signal));
   if (!res.ok) return;
   for (const q of res.value) {
     const d = map.quotaData(q);
