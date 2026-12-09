@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 1,
+  "target": {
+    "kind": "pod",
+    "namespace": "kt-test",
+    "name": "search-indexer-9b8c7d6e5-p0o9i"
+  },
+  "collectedAt": "2026-12-09T16:00:00.000Z",
+  "durationMs": 0,
+  "items": [
+    {
+      "id": "ev:pod:search-indexer-9b8c7d6e5-p0o9i",
+      "kind": "pod",
+      "summary": "Pod search-indexer-9b8c7d6e5-p0o9i is Running (node=docker-desktop)",
+      "data": {
+        "namespace": "kt-test",
+        "name": "search-indexer-9b8c7d6e5-p0o9i",
+        "phase": "Running",
+        "nodeName": "docker-desktop",
+        "createdAt": "2026-12-09T15:00:00.000Z",
+        "deletionRequested": false,
+        "owner": {
+          "kind": "ReplicaSet",
+          "name": "search-indexer-9b8c7d6e5"
+        },
+        "restartPolicy": "Always",
+        "nodeSelector": {},
+        "tolerations": [],
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "False"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:container:search-indexer-9b8c7d6e5-p0o9i/indexer",
+      "kind": "container",
+      "summary": "Container indexer in search-indexer-9b8c7d6e5-p0o9i: waiting CrashLoopBackOff, ready=false, restarts=5; last terminated Error exit=137",
+      "data": {
+        "pod": "search-indexer-9b8c7d6e5-p0o9i",
+        "name": "indexer",
+        "init": false,
+        "image": "busybox:1.36.1",
+        "ready": false,
+        "restartCount": 5,
+        "state": {
+          "kind": "waiting",
+          "reason": "CrashLoopBackOff",
+          "message": "back-off 2m40s restarting failed container=indexer"
+        },
+        "lastState": {
+          "kind": "terminated",
+          "reason": "Error",
+          "exitCode": 137,
+          "startedAt": "2026-12-09T15:48:20.000Z",
+          "finishedAt": "2026-12-09T15:49:05.000Z"
+        },
+        "requests": {},
+        "limits": {},
+        "ports": [
+          8080
+        ],
+        "livenessProbe": {
+          "handler": "httpGet :8080/",
+          "initialDelaySeconds": 5,
+          "periodSeconds": 5,
+          "failureThreshold": 2
+        },
+        "command": [],
+        "env": [],
+        "envFrom": []
+      }
+    },
+    {
+      "id": "ev:log:search-indexer-9b8c7d6e5-p0o9i/indexer:previous",
+      "kind": "log",
+      "summary": "Previous log of search-indexer-9b8c7d6e5-p0o9i/indexer (1 lines)",
+      "data": {
+        "pod": "search-indexer-9b8c7d6e5-p0o9i",
+        "container": "indexer",
+        "previous": true,
+        "text": "warming index cache (takes ~60s)",
+        "lineCount": 1,
+        "truncated": false
+      }
+    },
+    {
+      "id": "ev:node:docker-desktop",
+      "kind": "node",
+      "summary": "Node docker-desktop: Ready, no pressure; allocatable cpu=8 memory=15Gi",
+      "data": {
+        "name": "docker-desktop",
+        "unschedulable": false,
+        "conditions": [
+          {
+            "type": "MemoryPressure",
+            "status": "False"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady"
+          }
+        ],
+        "capacity": {
+          "cpu": "8",
+          "memory": "16Gi",
+          "pods": "110"
+        },
+        "allocatable": {
+          "cpu": "8",
+          "memory": "15Gi",
+          "pods": "110"
+        },
+        "taints": [],
+        "labels": {
+          "kubernetes.io/hostname": "docker-desktop"
+        }
+      }
+    },
+    {
+      "id": "ev:replicaset:search-indexer-9b8c7d6e5",
+      "kind": "replicaset",
+      "summary": "ReplicaSet search-indexer-9b8c7d6e5 revision 1: 0/1 ready, images busybox:1.36.1",
+      "data": {
+        "name": "search-indexer-9b8c7d6e5",
+        "revision": 1,
+        "owner": {
+          "kind": "Deployment",
+          "name": "search-indexer"
+        },
+        "createdAt": "2026-12-09T15:00:10.000Z",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "images": [
+          "busybox:1.36.1"
+        ]
+      }
+    },
+    {
+      "id": "ev:deployment:search-indexer",
+      "kind": "deployment",
+      "summary": "Deployment search-indexer: 0/1 ready, 1 updated, 1 unavailable; Available=False (MinimumReplicasUnavailable)",
+      "data": {
+        "name": "search-indexer",
+        "revision": 1,
+        "replicas": 1,
+        "updatedReplicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "unavailableReplicas": 1,
+        "strategy": "RollingUpdate",
+        "images": [
+          "busybox:1.36.1"
+        ],
+        "conditions": [
+          {
+            "type": "Available",
+            "status": "False",
+            "reason": "MinimumReplicasUnavailable",
+            "message": "Deployment does not have minimum availability."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:event:1",
+      "kind": "event",
+      "summary": "Warning Unhealthy (x10) on Pod/search-indexer-9b8c7d6e5-p0o9i: Liveness probe failed: Get \"http://10.1.0.13:8080/\": dial tcp 10.1.0.13:8080: connect: connection refused",
+      "data": {
+        "type": "Warning",
+        "reason": "Unhealthy",
+        "message": "Liveness probe failed: Get \"http://10.1.0.13:8080/\": dial tcp 10.1.0.13:8080: connect: connection refused",
+        "count": 10,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "search-indexer-9b8c7d6e5-p0o9i"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:49:00.000Z",
+        "lastTimestamp": "2026-12-09T15:49:00.000Z"
+      }
+    },
+    {
+      "id": "ev:event:2",
+      "kind": "event",
+      "summary": "Normal Killing (x5) on Pod/search-indexer-9b8c7d6e5-p0o9i: Container indexer failed liveness probe, will be restarted",
+      "data": {
+        "type": "Normal",
+        "reason": "Killing",
+        "message": "Container indexer failed liveness probe, will be restarted",
+        "count": 5,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "search-indexer-9b8c7d6e5-p0o9i"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:49:05.000Z",
+        "lastTimestamp": "2026-12-09T15:49:05.000Z"
+      }
+    },
+    {
+      "id": "ev:event:3",
+      "kind": "event",
+      "summary": "Warning BackOff (x8) on Pod/search-indexer-9b8c7d6e5-p0o9i: Back-off restarting failed container indexer in pod search-indexer-9b8c7d6e5-p0o9i_kt-test(uid-pod)",
+      "data": {
+        "type": "Warning",
+        "reason": "BackOff",
+        "message": "Back-off restarting failed container indexer in pod search-indexer-9b8c7d6e5-p0o9i_kt-test(uid-pod)",
+        "count": 8,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "search-indexer-9b8c7d6e5-p0o9i"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:50:00.000Z",
+        "lastTimestamp": "2026-12-09T15:50:00.000Z"
+      }
+    }
+  ],
+  "redaction": {
+    "applied": true,
+    "counts": {}
+  }
+}

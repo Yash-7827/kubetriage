@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "target": {
+    "kind": "pod",
+    "namespace": "kt-test",
+    "name": "report-worker-7d9f8c6b5-x2kq9"
+  },
+  "collectedAt": "2026-12-09T16:00:00.000Z",
+  "durationMs": 0,
+  "items": [
+    {
+      "id": "ev:pod:report-worker-7d9f8c6b5-x2kq9",
+      "kind": "pod",
+      "summary": "Pod report-worker-7d9f8c6b5-x2kq9 is Running (node=docker-desktop)",
+      "data": {
+        "namespace": "kt-test",
+        "name": "report-worker-7d9f8c6b5-x2kq9",
+        "phase": "Running",
+        "nodeName": "docker-desktop",
+        "createdAt": "2026-12-09T15:00:00.000Z",
+        "deletionRequested": false,
+        "owner": {
+          "kind": "ReplicaSet",
+          "name": "report-worker-7d9f8c6b5"
+        },
+        "restartPolicy": "Always",
+        "nodeSelector": {},
+        "tolerations": [],
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "False"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:container:report-worker-7d9f8c6b5-x2kq9/worker",
+      "kind": "container",
+      "summary": "Container worker in report-worker-7d9f8c6b5-x2kq9: waiting CrashLoopBackOff, ready=false, restarts=6; last terminated Error exit=137",
+      "data": {
+        "pod": "report-worker-7d9f8c6b5-x2kq9",
+        "name": "worker",
+        "init": false,
+        "image": "busybox:1.36.1",
+        "ready": false,
+        "restartCount": 6,
+        "state": {
+          "kind": "waiting",
+          "reason": "CrashLoopBackOff",
+          "message": "back-off 5m0s restarting failed container=worker"
+        },
+        "lastState": {
+          "kind": "terminated",
+          "reason": "Error",
+          "exitCode": 137,
+          "startedAt": "2026-12-09T15:00:30.000Z",
+          "finishedAt": "2026-12-09T15:00:32.000Z"
+        },
+        "requests": {
+          "cpu": "10m",
+          "memory": "16Mi"
+        },
+        "limits": {
+          "memory": "32Mi"
+        },
+        "ports": [],
+        "command": [
+          "sh",
+          "-c",
+          "echo 'loading report dataset into memory'; tail /dev/zero"
+        ],
+        "env": [],
+        "envFrom": []
+      }
+    },
+    {
+      "id": "ev:log:report-worker-7d9f8c6b5-x2kq9/worker:previous",
+      "kind": "log",
+      "summary": "Previous log of report-worker-7d9f8c6b5-x2kq9/worker (1 lines)",
+      "data": {
+        "pod": "report-worker-7d9f8c6b5-x2kq9",
+        "container": "worker",
+        "previous": true,
+        "text": "loading report dataset into memory",
+        "lineCount": 1,
+        "truncated": false
+      }
+    },
+    {
+      "id": "ev:node:docker-desktop",
+      "kind": "node",
+      "summary": "Node docker-desktop: Ready, no pressure; allocatable cpu=8 memory=15Gi",
+      "data": {
+        "name": "docker-desktop",
+        "unschedulable": false,
+        "conditions": [
+          {
+            "type": "MemoryPressure",
+            "status": "False"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady"
+          }
+        ],
+        "capacity": {
+          "cpu": "8",
+          "memory": "16Gi",
+          "pods": "110"
+        },
+        "allocatable": {
+          "cpu": "8",
+          "memory": "15Gi",
+          "pods": "110"
+        },
+        "taints": [],
+        "labels": {
+          "kubernetes.io/hostname": "docker-desktop"
+        }
+      }
+    },
+    {
+      "id": "ev:replicaset:report-worker-7d9f8c6b5",
+      "kind": "replicaset",
+      "summary": "ReplicaSet report-worker-7d9f8c6b5 revision 1: 0/1 ready, images busybox:1.36.1",
+      "data": {
+        "name": "report-worker-7d9f8c6b5",
+        "revision": 1,
+        "owner": {
+          "kind": "Deployment",
+          "name": "report-worker"
+        },
+        "createdAt": "2026-12-09T15:00:10.000Z",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "images": [
+          "busybox:1.36.1"
+        ]
+      }
+    },
+    {
+      "id": "ev:deployment:report-worker",
+      "kind": "deployment",
+      "summary": "Deployment report-worker: 0/1 ready, 1 updated, 1 unavailable; Available=False (MinimumReplicasUnavailable)",
+      "data": {
+        "name": "report-worker",
+        "revision": 1,
+        "replicas": 1,
+        "updatedReplicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "unavailableReplicas": 1,
+        "strategy": "RollingUpdate",
+        "images": [
+          "busybox:1.36.1"
+        ],
+        "conditions": [
+          {
+            "type": "Available",
+            "status": "False",
+            "reason": "MinimumReplicasUnavailable",
+            "message": "Deployment does not have minimum availability."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:event:1",
+      "kind": "event",
+      "summary": "Warning BackOff (x12) on Pod/report-worker-7d9f8c6b5-x2kq9: Back-off restarting failed container worker in pod report-worker-7d9f8c6b5-x2kq9_kt-test(uid-pod)",
+      "data": {
+        "type": "Warning",
+        "reason": "BackOff",
+        "message": "Back-off restarting failed container worker in pod report-worker-7d9f8c6b5-x2kq9_kt-test(uid-pod)",
+        "count": 12,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "report-worker-7d9f8c6b5-x2kq9"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:50:00.000Z",
+        "lastTimestamp": "2026-12-09T15:50:00.000Z"
+      }
+    }
+  ],
+  "redaction": {
+    "applied": true,
+    "counts": {}
+  }
+}

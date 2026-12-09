@@ -1,0 +1,216 @@
+{
+  "schemaVersion": 1,
+  "target": {
+    "kind": "pod",
+    "namespace": "kt-test",
+    "name": "catalog-6c8f7b9d4-abcde"
+  },
+  "collectedAt": "2026-12-09T16:00:00.000Z",
+  "durationMs": 0,
+  "items": [
+    {
+      "id": "ev:pod:catalog-6c8f7b9d4-abcde",
+      "kind": "pod",
+      "summary": "Pod catalog-6c8f7b9d4-abcde is Pending (node=docker-desktop)",
+      "data": {
+        "namespace": "kt-test",
+        "name": "catalog-6c8f7b9d4-abcde",
+        "phase": "Pending",
+        "nodeName": "docker-desktop",
+        "createdAt": "2026-12-09T15:00:00.000Z",
+        "deletionRequested": false,
+        "owner": {
+          "kind": "ReplicaSet",
+          "name": "catalog-6c8f7b9d4"
+        },
+        "restartPolicy": "Always",
+        "nodeSelector": {},
+        "tolerations": [],
+        "conditions": []
+      }
+    },
+    {
+      "id": "ev:container:catalog-6c8f7b9d4-abcde/api",
+      "kind": "container",
+      "summary": "Container api in catalog-6c8f7b9d4-abcde: waiting CreateContainerConfigError, ready=false, restarts=0",
+      "data": {
+        "pod": "catalog-6c8f7b9d4-abcde",
+        "name": "api",
+        "init": false,
+        "image": "busybox:1.36.1",
+        "ready": false,
+        "restartCount": 0,
+        "state": {
+          "kind": "waiting",
+          "reason": "CreateContainerConfigError",
+          "message": "couldn't find key LOG_LEVEL in ConfigMap kt-test/app-config"
+        },
+        "requests": {},
+        "limits": {},
+        "ports": [],
+        "command": [
+          "sh",
+          "-c",
+          "echo started; sleep 3600"
+        ],
+        "env": [
+          {
+            "name": "APP_MODE",
+            "from": "configMapKeyRef app-config/APP_MODE"
+          },
+          {
+            "name": "LOG_LEVEL",
+            "from": "configMapKeyRef app-config/LOG_LEVEL"
+          }
+        ],
+        "envFrom": []
+      }
+    },
+    {
+      "id": "ev:node:docker-desktop",
+      "kind": "node",
+      "summary": "Node docker-desktop: Ready, no pressure; allocatable cpu=8 memory=15Gi",
+      "data": {
+        "name": "docker-desktop",
+        "unschedulable": false,
+        "conditions": [
+          {
+            "type": "MemoryPressure",
+            "status": "False"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady"
+          }
+        ],
+        "capacity": {
+          "cpu": "8",
+          "memory": "16Gi",
+          "pods": "110"
+        },
+        "allocatable": {
+          "cpu": "8",
+          "memory": "15Gi",
+          "pods": "110"
+        },
+        "taints": [],
+        "labels": {
+          "kubernetes.io/hostname": "docker-desktop"
+        }
+      }
+    },
+    {
+      "id": "ev:replicaset:catalog-6c8f7b9d4",
+      "kind": "replicaset",
+      "summary": "ReplicaSet catalog-6c8f7b9d4 revision 1: 0/1 ready, images busybox:1.36.1",
+      "data": {
+        "name": "catalog-6c8f7b9d4",
+        "revision": 1,
+        "owner": {
+          "kind": "Deployment",
+          "name": "catalog"
+        },
+        "createdAt": "2026-12-09T15:00:10.000Z",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "images": [
+          "busybox:1.36.1"
+        ]
+      }
+    },
+    {
+      "id": "ev:deployment:catalog",
+      "kind": "deployment",
+      "summary": "Deployment catalog: 0/1 ready, 1 updated, 1 unavailable; Available=False (MinimumReplicasUnavailable)",
+      "data": {
+        "name": "catalog",
+        "revision": 1,
+        "replicas": 1,
+        "updatedReplicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "unavailableReplicas": 1,
+        "strategy": "RollingUpdate",
+        "images": [
+          "busybox:1.36.1"
+        ],
+        "conditions": [
+          {
+            "type": "Available",
+            "status": "False",
+            "reason": "MinimumReplicasUnavailable",
+            "message": "Deployment does not have minimum availability."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:configmap:app-config",
+      "kind": "configmap",
+      "summary": "ConfigMap app-config has keys: APP_MODE, log_level",
+      "data": {
+        "name": "app-config",
+        "data": {
+          "APP_MODE": "production",
+          "log_level": "info"
+        },
+        "truncatedKeys": []
+      }
+    },
+    {
+      "id": "ev:ref:configmap:app-config",
+      "kind": "reference",
+      "summary": "Pod spec references ConfigMap app-config keys APP_MODE, LOG_LEVEL; exists but lacks LOG_LEVEL",
+      "data": {
+        "refKind": "ConfigMap",
+        "name": "app-config",
+        "exists": true,
+        "missingKeys": [
+          "LOG_LEVEL"
+        ],
+        "usedBy": [
+          {
+            "container": "api",
+            "via": "env",
+            "key": "APP_MODE",
+            "optional": false
+          },
+          {
+            "container": "api",
+            "via": "env",
+            "key": "LOG_LEVEL",
+            "optional": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:event:1",
+      "kind": "event",
+      "summary": "Warning Failed (x9) on Pod/catalog-6c8f7b9d4-abcde: Error: couldn't find key LOG_LEVEL in ConfigMap kt-test/app-config",
+      "data": {
+        "type": "Warning",
+        "reason": "Failed",
+        "message": "Error: couldn't find key LOG_LEVEL in ConfigMap kt-test/app-config",
+        "count": 9,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "catalog-6c8f7b9d4-abcde"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:10:00.000Z",
+        "lastTimestamp": "2026-12-09T15:10:00.000Z"
+      }
+    }
+  ],
+  "redaction": {
+    "applied": true,
+    "counts": {}
+  }
+}

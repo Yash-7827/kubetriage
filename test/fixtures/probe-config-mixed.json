@@ -1,0 +1,278 @@
+{
+  "schemaVersion": 1,
+  "target": {
+    "kind": "pod",
+    "namespace": "kt-test",
+    "name": "gateway-4d5e6f7a8-z1x2c"
+  },
+  "collectedAt": "2026-12-09T16:00:00.000Z",
+  "durationMs": 0,
+  "items": [
+    {
+      "id": "ev:pod:gateway-4d5e6f7a8-z1x2c",
+      "kind": "pod",
+      "summary": "Pod gateway-4d5e6f7a8-z1x2c is Running (node=docker-desktop)",
+      "data": {
+        "namespace": "kt-test",
+        "name": "gateway-4d5e6f7a8-z1x2c",
+        "phase": "Running",
+        "nodeName": "docker-desktop",
+        "createdAt": "2026-12-09T15:00:00.000Z",
+        "deletionRequested": false,
+        "owner": {
+          "kind": "ReplicaSet",
+          "name": "gateway-4d5e6f7a8"
+        },
+        "restartPolicy": "Always",
+        "nodeSelector": {},
+        "tolerations": [],
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "False"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:container:gateway-4d5e6f7a8-z1x2c/nginx",
+      "kind": "container",
+      "summary": "Container nginx in gateway-4d5e6f7a8-z1x2c: running, ready=false, restarts=4; last terminated Completed exit=0",
+      "data": {
+        "pod": "gateway-4d5e6f7a8-z1x2c",
+        "name": "nginx",
+        "init": false,
+        "image": "nginx:1.27.3-alpine",
+        "ready": false,
+        "restartCount": 4,
+        "state": {
+          "kind": "running",
+          "startedAt": "2026-12-09T15:58:20.000Z"
+        },
+        "lastState": {
+          "kind": "terminated",
+          "reason": "Completed",
+          "exitCode": 0,
+          "startedAt": "2026-12-09T15:57:40.000Z",
+          "finishedAt": "2026-12-09T15:58:15.000Z"
+        },
+        "requests": {},
+        "limits": {},
+        "ports": [
+          80
+        ],
+        "readinessProbe": {
+          "handler": "httpGet :80/",
+          "periodSeconds": 5,
+          "failureThreshold": 2
+        },
+        "livenessProbe": {
+          "handler": "httpGet :80/",
+          "initialDelaySeconds": 10,
+          "periodSeconds": 10,
+          "failureThreshold": 3
+        },
+        "command": [],
+        "env": [],
+        "envFrom": []
+      }
+    },
+    {
+      "id": "ev:log:gateway-4d5e6f7a8-z1x2c/nginx:current",
+      "kind": "log",
+      "summary": "Current log of gateway-4d5e6f7a8-z1x2c/nginx (1 lines)",
+      "data": {
+        "pod": "gateway-4d5e6f7a8-z1x2c",
+        "container": "nginx",
+        "previous": false,
+        "text": "/docker-entrypoint.sh: Configuration complete; ready for start up",
+        "lineCount": 1,
+        "truncated": false
+      }
+    },
+    {
+      "id": "ev:log:gateway-4d5e6f7a8-z1x2c/nginx:previous",
+      "kind": "log",
+      "summary": "Previous log of gateway-4d5e6f7a8-z1x2c/nginx (1 lines)",
+      "data": {
+        "pod": "gateway-4d5e6f7a8-z1x2c",
+        "container": "nginx",
+        "previous": true,
+        "text": "/docker-entrypoint.sh: Configuration complete; ready for start up",
+        "lineCount": 1,
+        "truncated": false
+      }
+    },
+    {
+      "id": "ev:node:docker-desktop",
+      "kind": "node",
+      "summary": "Node docker-desktop: Ready, no pressure; allocatable cpu=8 memory=15Gi",
+      "data": {
+        "name": "docker-desktop",
+        "unschedulable": false,
+        "conditions": [
+          {
+            "type": "MemoryPressure",
+            "status": "False"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady"
+          }
+        ],
+        "capacity": {
+          "cpu": "8",
+          "memory": "16Gi",
+          "pods": "110"
+        },
+        "allocatable": {
+          "cpu": "8",
+          "memory": "15Gi",
+          "pods": "110"
+        },
+        "taints": [],
+        "labels": {
+          "kubernetes.io/hostname": "docker-desktop"
+        }
+      }
+    },
+    {
+      "id": "ev:replicaset:gateway-4d5e6f7a8",
+      "kind": "replicaset",
+      "summary": "ReplicaSet gateway-4d5e6f7a8 revision 1: 0/1 ready, images nginx:1.27.3-alpine",
+      "data": {
+        "name": "gateway-4d5e6f7a8",
+        "revision": 1,
+        "owner": {
+          "kind": "Deployment",
+          "name": "gateway"
+        },
+        "createdAt": "2026-12-09T15:00:10.000Z",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "images": [
+          "nginx:1.27.3-alpine"
+        ]
+      }
+    },
+    {
+      "id": "ev:deployment:gateway",
+      "kind": "deployment",
+      "summary": "Deployment gateway: 0/1 ready, 1 updated, 1 unavailable; Available=False (MinimumReplicasUnavailable)",
+      "data": {
+        "name": "gateway",
+        "revision": 1,
+        "replicas": 1,
+        "updatedReplicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "unavailableReplicas": 1,
+        "strategy": "RollingUpdate",
+        "images": [
+          "nginx:1.27.3-alpine"
+        ],
+        "conditions": [
+          {
+            "type": "Available",
+            "status": "False",
+            "reason": "MinimumReplicasUnavailable",
+            "message": "Deployment does not have minimum availability."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:configmap:gateway-nginx",
+      "kind": "configmap",
+      "summary": "ConfigMap gateway-nginx has keys: default.conf",
+      "data": {
+        "name": "gateway-nginx",
+        "data": {
+          "default.conf": "server {\n  listen 8081;\n  location / {\n    return 200 \"ok\\n\";\n  }\n}\n"
+        },
+        "truncatedKeys": []
+      }
+    },
+    {
+      "id": "ev:ref:configmap:gateway-nginx",
+      "kind": "reference",
+      "summary": "Pod spec references ConfigMap gateway-nginx; exists",
+      "data": {
+        "refKind": "ConfigMap",
+        "name": "gateway-nginx",
+        "exists": true,
+        "missingKeys": [],
+        "usedBy": [
+          {
+            "via": "volume",
+            "optional": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:event:1",
+      "kind": "event",
+      "summary": "Warning Unhealthy (x120) on Pod/gateway-4d5e6f7a8-z1x2c: Readiness probe failed: Get \"http://10.1.0.14:80/\": dial tcp 10.1.0.14:80: connect: connection refused",
+      "data": {
+        "type": "Warning",
+        "reason": "Unhealthy",
+        "message": "Readiness probe failed: Get \"http://10.1.0.14:80/\": dial tcp 10.1.0.14:80: connect: connection refused",
+        "count": 120,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "gateway-4d5e6f7a8-z1x2c"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:58:10.000Z",
+        "lastTimestamp": "2026-12-09T15:58:10.000Z"
+      }
+    },
+    {
+      "id": "ev:event:2",
+      "kind": "event",
+      "summary": "Warning Unhealthy (x12) on Pod/gateway-4d5e6f7a8-z1x2c: Liveness probe failed: Get \"http://10.1.0.14:80/\": dial tcp 10.1.0.14:80: connect: connection refused",
+      "data": {
+        "type": "Warning",
+        "reason": "Unhealthy",
+        "message": "Liveness probe failed: Get \"http://10.1.0.14:80/\": dial tcp 10.1.0.14:80: connect: connection refused",
+        "count": 12,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "gateway-4d5e6f7a8-z1x2c"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:58:12.000Z",
+        "lastTimestamp": "2026-12-09T15:58:12.000Z"
+      }
+    },
+    {
+      "id": "ev:event:3",
+      "kind": "event",
+      "summary": "Normal Killing (x4) on Pod/gateway-4d5e6f7a8-z1x2c: Container nginx failed liveness probe, will be restarted",
+      "data": {
+        "type": "Normal",
+        "reason": "Killing",
+        "message": "Container nginx failed liveness probe, will be restarted",
+        "count": 4,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "gateway-4d5e6f7a8-z1x2c"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:58:15.000Z",
+        "lastTimestamp": "2026-12-09T15:58:15.000Z"
+      }
+    }
+  ],
+  "redaction": {
+    "applied": true,
+    "counts": {}
+  }
+}
