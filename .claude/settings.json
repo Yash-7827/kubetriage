@@ -9,23 +9,27 @@
       "Bash(git status*)",
       "Bash(git diff*)",
       "Bash(git log*)",
-      "Bash(kubectl get *)",
-      "Bash(kubectl describe *)",
-      "Bash(kubectl logs *)",
+      "Bash(kubectl --context docker-desktop get *)",
+      "Bash(kubectl --context docker-desktop describe *)",
+      "Bash(kubectl --context docker-desktop logs *)",
+      "Bash(kubectl --context docker-desktop version*)",
       "Bash(kubectl config current-context)",
-      "Bash(kind get *)"
+      "Bash(kubectl config get-contexts*)",
+      "Bash(docker version*)",
+      "Bash(docker info*)"
     ],
     "ask": [
-      "Bash(kubectl apply *)",
-      "Bash(kubectl delete *)",
-      "Bash(kind create *)",
-      "Bash(kind delete *)",
       "Bash(npm install *)",
       "Bash(git commit *)",
-      "Bash(git push *)"
+      "Bash(git push *)",
+      "Bash(kubectl --context docker-desktop apply *)",
+      "Bash(kubectl --context docker-desktop delete *)",
+      "Bash(kind *)"
     ],
     "deny": [
       "Bash(kubectl config use-context *)",
+      "Bash(kubectl config set-context *)",
+      "Bash(kubectl config delete-context *)",
       "Read(./.env)",
       "Read(./.env.*)"
     ]

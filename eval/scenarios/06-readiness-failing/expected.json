@@ -1,0 +1,4 @@
+{
+  "rootCause": "readiness-failing",
+  "expectedPath": "rules"
+}

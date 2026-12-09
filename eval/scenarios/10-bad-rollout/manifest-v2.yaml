@@ -1,0 +1,47 @@
+# Scenario 10, step 2: the bad rollout. Applied by `make scenarios` after v1 is Available.
+# maxUnavailable: 0 keeps the v1 pod serving while the v2 ReplicaSet crashloops.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+  namespace: kt-10-bad-rollout
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+  annotations:
+    kubernetes.io/change-cause: "v2.0.0 config format migration"
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 120
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: checkout
+  template:
+    metadata:
+      labels:
+        app: checkout
+        app.kubernetes.io/part-of: kubetriage-eval
+        kubetriage.io/scenario: "10"
+    spec:
+      containers:
+        - name: checkout
+          image: nginx:1.27.3-alpine
+          command:
+            - sh
+            - -c
+            - |
+              echo "checkout v2.0.0 loading /etc/checkout/config.yaml"
+              echo "invalid config: unknown field \"listen_port\" (did you mean \"port\"?)" >&2
+              exit 1
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }

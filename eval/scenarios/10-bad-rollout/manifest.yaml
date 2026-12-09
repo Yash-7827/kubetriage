@@ -1,0 +1,47 @@
+# Scenario 10-bad-rollout — see expected.json. Deployed by `make scenarios` to context $(KUBE_CONTEXT).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kt-10-bad-rollout
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+# v1 is healthy. `make scenarios` waits for it, then applies manifest-v2.yaml (the bad rollout).
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkout
+  namespace: kt-10-bad-rollout
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+  annotations:
+    kubernetes.io/change-cause: "v1.9.0 initial release"
+spec:
+  replicas: 1
+  progressDeadlineSeconds: 120
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: checkout
+  template:
+    metadata:
+      labels:
+        app: checkout
+        app.kubernetes.io/part-of: kubetriage-eval
+        kubetriage.io/scenario: "10"
+    spec:
+      containers:
+        - name: checkout
+          image: nginx:1.27.3-alpine
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet: { path: /, port: 80 }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }

@@ -1,0 +1,4 @@
+{
+  "rootCause": "missing-secret",
+  "expectedPath": "rules"
+}

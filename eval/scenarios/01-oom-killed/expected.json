@@ -1,0 +1,4 @@
+{
+  "rootCause": "oom-killed",
+  "expectedPath": "rules"
+}

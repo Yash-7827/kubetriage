@@ -2,7 +2,11 @@
 
 ## 0. One-time setup (≈30 min)
 
-Prerequisites: Node 20+, Docker Desktop, `kubectl`, `kind`, `git`, a GitHub account.
+Prerequisites: Node 20+, Docker Desktop **with Kubernetes enabled** (Settings → Kubernetes →
+Enable Kubernetes; context `docker-desktop`), `kubectl`, `git`, a GitHub account.
+`kind` is only needed in CI (GitHub runners can't run Docker Desktop).
+
+Give Docker Desktop at least 4 CPUs / 6 GB RAM (Settings → Resources).
 
 ```bash
 # Claude Code
@@ -38,18 +42,25 @@ additions; **keep the provided CLAUDE.md** as the base.
 
 ## 2. Day-by-day prompts
 
-### Day 1 — scaffold, CI, kind, scenarios
+### Day 1 — scaffold, CI, Docker Desktop cluster, scenarios
 ```
 Read CLAUDE.md and docs/SOW.md. Scaffold the project as described in CLAUDE.md:
 TypeScript strict ESM on Node 20, vitest, eslint, pino, zod, fastify, @kubernetes/client-node.
-Add a Makefile with kind-up (cluster name kubetriage), scenarios, eval, test.
+Add a Makefile with KUBE_CONTEXT ?= docker-desktop and targets cluster-check (fail unless
+that context is reachable and its node is Ready), scenarios, scenarios-down (delete only
+namespaces labelled app.kubernetes.io/part-of=kubetriage-eval), eval, test, and kind-up
+(CI only, cluster name kubetriage). Every kubectl call passes --context "$(KUBE_CONTEXT)".
 Create the 12 eval scenarios from SOW section 9 under eval/scenarios/<nn-name>/ with
-manifest.yaml (each in its own namespace) and expected.json
+manifest.yaml (each in its own namespace kt-<nn>-<name>, labelled
+app.kubernetes.io/part-of=kubetriage-eval) and expected.json
 ({ "rootCause": "<label>", "expectedPath": "rules"|"llm" }).
 Add a GitHub Actions workflow: install, lint, test. Leave eval out of CI for now.
 Do not write any triage logic yet. Show me the plan first.
 ```
-Check: `make kind-up && make scenarios`, then `kubectl get pods -A` shows all 12 failing as intended.
+Check: `make cluster-check && make scenarios`, then
+`kubectl --context docker-desktop get pods -A -l app.kubernetes.io/part-of=kubetriage-eval`
+shows all 12 failing as intended. (Scenario 8/9: the cluster has a single node, so request
+more CPU than it has and use a nodeSelector no node matches.)
 
 ### Day 2 — types, collector, redactor
 ```
@@ -108,7 +119,7 @@ it returns a rules-only report.
 ```
 Implement eval/run.ts: for each scenario, wait for the failure state, run triage, score
 against expected.json, write eval/results.md (accuracy, path, uncited claims, latency
-p50/p95, cost). Add an eval job to CI using kind (LLM scenarios use a recorded/mock
+p50/p95, cost). Add an eval job to CI using kind with KUBE_CONTEXT=kind-kubetriage (LLM scenarios use a recorded/mock
 provider in CI). Add a Dockerfile (multi-stage, non-root) and a Helm chart using
 deploy/rbac.yaml. Write README: problem, architecture diagram, quickstart, results table,
 rules table, limitations, v2 roadmap. Write ADRs in docs/decisions/ for: rules-before-LLM,
@@ -116,7 +127,7 @@ read-only, redaction placement, K8s API over cloud SDKs, provider abstraction.
 ```
 
 ### Day 7 — polish and video
-- Fresh clone test: `git clone … && make kind-up scenarios eval` in < 15 min
+- Fresh clone test: `git clone … && make cluster-check scenarios eval` in < 15 min
 - Run `/review` on the whole repo, then fix what it finds
 - Record the demo: one rules-path scenario, one LLM-path scenario, and the outage fallback
 - Push the public repo, email hiring@damcogroup.com

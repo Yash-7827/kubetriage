@@ -1,0 +1,4 @@
+{
+  "rootCause": "missing-configmap-key",
+  "expectedPath": "rules"
+}

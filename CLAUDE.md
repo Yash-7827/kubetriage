@@ -34,7 +34,7 @@ src/
   types.ts              # EvidenceBundle, EvidenceItem, Finding, Report (Zod schemas)
 eval/
   scenarios/<nn-name>/  # manifest.yaml + expected.json
-  run.ts                # deploys to kind, runs triage, scores
+  run.ts                # deploys to the local cluster ($KUBE_CONTEXT), runs triage, scores
 ```
 
 ## Conventions
@@ -47,13 +47,29 @@ eval/
 
 ## Commands
 - `npm run build` / `npm test` / `npm run lint`
-- `make kind-up` — create the local cluster `kind-kubetriage`
-- `make scenarios` — deploy every eval scenario
+- `make cluster-check` — verify Docker Desktop Kubernetes (context `docker-desktop`) is reachable
+- `make scenarios` — deploy every eval scenario (namespaces `kt-<nn>-<name>`)
+- `make scenarios-down` — delete only the scenario namespaces (selected by label)
 - `make eval` — run triage on every scenario and write `eval/results.md`
+- `make kind-up` — **CI only**: create a kind cluster; CI runs with `KUBE_CONTEXT=kind-kubetriage`
+
+Every Makefile target and script takes `KUBE_CONTEXT` (default `docker-desktop`) and passes it
+explicitly as `kubectl --context "$KUBE_CONTEXT"` / the client-node context. Never rely on the
+current context.
 
 ## Cluster safety
-Only ever use the kube context `kind-kubetriage`. Before any kubectl command, check
-`kubectl config current-context`. Never run kubectl against any other context.
+The local cluster is **Docker Desktop Kubernetes**, context `docker-desktop` (in CI: `kind-kubetriage`).
+- Always pass `--context docker-desktop` on every kubectl command. The kubeconfig on this
+  machine contains remote/production contexts and the *current* context is often one of them,
+  so checking `current-context` is not enough. Never run kubectl without `--context`.
+- Never run `kubectl config use-context` (it changes the user's other work too).
+- Never run kubectl against any context other than `docker-desktop` or `kind-kubetriage`.
+- The Docker Desktop cluster is shared with unrelated namespaces (e.g. `apisix-dev`, `chatbot`).
+  Never modify them. Scenarios live only in namespaces named `kt-*` and labelled
+  `app.kubernetes.io/part-of=kubetriage-eval`; cleanup deletes by that label only.
+- No metrics-server is installed; don't depend on `metrics.k8s.io`.
+- Docker Desktop uses the Docker engine as its runtime, so locally built images are visible to
+  the cluster without a push or `kind load` (use `imagePullPolicy: IfNotPresent`).
 
 ## Workflow expectations
 - For a feature: restate the requirement, list the files you'll touch, then implement, then

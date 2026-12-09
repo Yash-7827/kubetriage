@@ -1,0 +1,47 @@
+# Scenario 03-crashloop-missing-env — see expected.json. Deployed by `make scenarios` to context $(KUBE_CONTEXT).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kt-03-crashloop-missing-env
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+---
+# The app requires DATABASE_URL; the Deployment never sets it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: billing-api
+  namespace: kt-03-crashloop-missing-env
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: billing-api
+  template:
+    metadata:
+      labels:
+        app: billing-api
+        app.kubernetes.io/part-of: kubetriage-eval
+        kubetriage.io/scenario: "03"
+    spec:
+      containers:
+        - name: api
+          image: busybox:1.36.1
+          command:
+            - sh
+            - -c
+            - |
+              echo "billing-api v2.3.1 starting"
+              if [ -z "$DATABASE_URL" ]; then
+                echo "FATAL: required env var DATABASE_URL is not set" >&2
+                exit 1
+              fi
+              sleep 3600
+          env:
+            - name: LOG_LEVEL
+              value: info
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }

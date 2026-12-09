@@ -1,0 +1,37 @@
+# Scenario 09-unschedulable-node-selector — see expected.json. Deployed by `make scenarios` to context $(KUBE_CONTEXT).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kt-09-unschedulable-node-selector
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+---
+# Selects a node pool that does not exist -> Pending (didn't match node selector).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gpu-inference
+  namespace: kt-09-unschedulable-node-selector
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gpu-inference
+  template:
+    metadata:
+      labels:
+        app: gpu-inference
+        app.kubernetes.io/part-of: kubetriage-eval
+        kubetriage.io/scenario: "09"
+    spec:
+      nodeSelector:
+        kubetriage.io/pool: gpu
+      containers:
+        - name: inference
+          image: busybox:1.36.1
+          command: ["sh", "-c", "sleep 3600"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }

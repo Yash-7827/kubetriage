@@ -1,0 +1,4 @@
+{
+  "rootCause": "image-pull-backoff",
+  "expectedPath": "rules"
+}

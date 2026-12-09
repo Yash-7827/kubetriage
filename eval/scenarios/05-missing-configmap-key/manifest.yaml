@@ -1,0 +1,57 @@
+# Scenario 05-missing-configmap-key — see expected.json. Deployed by `make scenarios` to context $(KUBE_CONTEXT).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kt-05-missing-configmap-key
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: kt-05-missing-configmap-key
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+data:
+  APP_MODE: production
+  # LOG_LEVEL was renamed to log_level in a config refactor; the Deployment still asks for LOG_LEVEL.
+  log_level: info
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog
+  namespace: kt-05-missing-configmap-key
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: catalog
+  template:
+    metadata:
+      labels:
+        app: catalog
+        app.kubernetes.io/part-of: kubetriage-eval
+        kubetriage.io/scenario: "05"
+    spec:
+      containers:
+        - name: catalog
+          image: busybox:1.36.1
+          command: ["sh", "-c", "echo started; sleep 3600"]
+          env:
+            - name: APP_MODE
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: APP_MODE
+            - name: LOG_LEVEL
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: LOG_LEVEL
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }

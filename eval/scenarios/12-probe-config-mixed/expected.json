@@ -1,0 +1,4 @@
+{
+  "rootCause": "config-error-causes-probe-failure",
+  "expectedPath": "llm"
+}

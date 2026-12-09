@@ -1,0 +1,4 @@
+{
+  "rootCause": "liveness-restart",
+  "expectedPath": "rules"
+}

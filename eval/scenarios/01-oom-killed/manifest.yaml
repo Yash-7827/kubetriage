@@ -1,0 +1,35 @@
+# Scenario 01-oom-killed — see expected.json. Deployed by `make scenarios` to context $(KUBE_CONTEXT).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kt-01-oom-killed
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+---
+# tail buffers /dev/zero (it never sees a newline) until it exceeds the 32Mi limit.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: report-worker
+  namespace: kt-01-oom-killed
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: report-worker
+  template:
+    metadata:
+      labels:
+        app: report-worker
+        app.kubernetes.io/part-of: kubetriage-eval
+        kubetriage.io/scenario: "01"
+    spec:
+      containers:
+        - name: worker
+          image: busybox:1.36.1
+          command: ["sh", "-c", "echo 'loading report dataset into memory'; tail /dev/zero"]
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 32Mi }

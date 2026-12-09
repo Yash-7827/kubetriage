@@ -1,0 +1,35 @@
+# Scenario 08-unschedulable-cpu — see expected.json. Deployed by `make scenarios` to context $(KUBE_CONTEXT).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kt-08-unschedulable-cpu
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+---
+# Requests 64 CPUs; no node is that large -> Pending (Insufficient cpu).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ml-batch
+  namespace: kt-08-unschedulable-cpu
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ml-batch
+  template:
+    metadata:
+      labels:
+        app: ml-batch
+        app.kubernetes.io/part-of: kubetriage-eval
+        kubetriage.io/scenario: "08"
+    spec:
+      containers:
+        - name: batch
+          image: busybox:1.36.1
+          command: ["sh", "-c", "sleep 3600"]
+          resources:
+            requests: { cpu: "64", memory: 16Mi }
+            limits: { memory: 32Mi }

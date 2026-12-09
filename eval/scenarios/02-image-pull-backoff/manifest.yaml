@@ -1,0 +1,35 @@
+# Scenario 02-image-pull-backoff — see expected.json. Deployed by `make scenarios` to context $(KUBE_CONTEXT).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kt-02-image-pull-backoff
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: kt-02-image-pull-backoff
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+        app.kubernetes.io/part-of: kubetriage-eval
+        kubetriage.io/scenario: "02"
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27.3-does-not-exist
+          ports:
+            - containerPort: 80
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }

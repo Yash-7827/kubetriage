@@ -1,0 +1,40 @@
+# Scenario 06-readiness-failing — see expected.json. Deployed by `make scenarios` to context $(KUBE_CONTEXT).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kt-06-readiness-failing
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+---
+# nginx listens on 80; the readiness probe checks 8080 -> Running but never Ready.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: kt-06-readiness-failing
+  labels:
+    app.kubernetes.io/part-of: kubetriage-eval
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: frontend
+  template:
+    metadata:
+      labels:
+        app: frontend
+        app.kubernetes.io/part-of: kubetriage-eval
+        kubetriage.io/scenario: "06"
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.27.3-alpine
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet: { path: /, port: 8080 }
+            periodSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
