@@ -40,7 +40,7 @@ rules.
 | Variable | Default | Meaning |
 |---|---|---|
 | `KUBETRIAGE_LLM_PROVIDER` | `anthropic` | `anthropic` (credentials: `ant auth login` or `ANTHROPIC_API_KEY`) or `bedrock` (AWS credential chain, `AWS_REGION`) |
-| `KUBETRIAGE_LLM_MODEL` | `claude-opus-5-5` / `anthropic.claude-opus-5-5` | Model id |
+| `KUBETRIAGE_LLM_MODEL` | `claude-sonnet-5-5` / `anthropic.claude-sonnet-5-5` | Model id (Sonnet 5.5 fits the $0.05 cap; `claude-opus-5-5` needs a higher cap) |
 | `KUBETRIAGE_LLM_EFFORT` | `medium` | `low`, `medium` or `high` |
 | `KUBETRIAGE_LLM_PRICE` | built-in table | `<input>,<output>` USD per million tokens (set it for Bedrock or unlisted models) |
 | `KUBETRIAGE_AGENT_MAX_STEPS` | `6` | Model calls per triage (1-6) |

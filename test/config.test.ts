@@ -4,14 +4,14 @@ import { loadConfig } from "../src/config.js";
 describe("config", () => {
   it("has bounded defaults", () => {
     const c = loadConfig({});
-    expect(c.llm).toMatchObject({ provider: "anthropic", model: "claude-opus-5-5", effort: "medium" });
+    expect(c.llm).toMatchObject({ provider: "anthropic", model: "claude-sonnet-5-5", effort: "medium" });
     expect(c.agent).toEqual({ maxSteps: 6, tokenBudget: 60_000, maxCostUsd: 0.05, timeoutMs: 25_000, callTimeoutMs: 20_000, maxTokensPerCall: 4096 });
   });
 
   it("selects Bedrock with its model id", () => {
     expect(loadConfig({ KUBETRIAGE_LLM_PROVIDER: "bedrock", AWS_REGION: "eu-central-1" }).llm).toMatchObject({
       provider: "bedrock",
-      model: "anthropic.claude-opus-5-5",
+      model: "anthropic.claude-sonnet-5-5",
       region: "eu-central-1",
     });
   });
