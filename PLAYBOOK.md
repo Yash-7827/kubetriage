@@ -2,7 +2,7 @@
 
 ## 0. One-time setup (≈30 min)
 
-Prerequisites: Node 20+, Docker Desktop **with Kubernetes enabled** (Settings → Kubernetes →
+Prerequisites: Node 22.19+, Docker Desktop **with Kubernetes enabled** (Settings → Kubernetes →
 Enable Kubernetes; context `docker-desktop`), `kubectl`, `git`, a GitHub account.
 `kind` is only needed in CI (GitHub runners can't run Docker Desktop).
 
@@ -45,7 +45,7 @@ additions; **keep the provided CLAUDE.md** as the base.
 ### Day 1 — scaffold, CI, Docker Desktop cluster, scenarios
 ```
 Read CLAUDE.md and docs/SOW.md. Scaffold the project as described in CLAUDE.md:
-TypeScript strict ESM on Node 20, vitest, eslint, pino, zod, fastify, @kubernetes/client-node.
+TypeScript strict ESM on Node 22, vitest, eslint, pino, zod, fastify, @kubernetes/client-node.
 Add a Makefile with KUBE_CONTEXT ?= docker-desktop and targets cluster-check (fail unless
 that context is reachable and its node is Ready), scenarios, scenarios-down (delete only
 namespaces labelled app.kubernetes.io/part-of=kubetriage-eval), eval, test, and kind-up
