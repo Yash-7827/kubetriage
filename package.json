@@ -19,6 +19,8 @@
     "fixtures:rules": "tsx test/fixtures/build-rule-fixtures.ts"
   },
   "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "^1.2.1",
+    "@anthropic-ai/sdk": "^1.18.0",
     "@kubernetes/client-node": "^2.0.2",
     "fastify": "^5.12.8",
     "pino": "^10.4.0",
