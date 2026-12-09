@@ -44,6 +44,11 @@ eval/
 - Tests: vitest. Every rule has unit tests built from fixture bundles in `test/fixtures/`.
 - Errors: typed errors; RBAC `403` becomes `MissingPermission { verb, resource }` in the report.
 - Small commits, conventional commit messages.
+- Authorship: every commit and pull request is authored as the repo owner (Yash Sharma
+  <sharmayash7827@gmail.com>, GitHub `Yash-7827`); set author and committer to that identity.
+  Never mention Claude, Claude Code, Anthropic or AI assistance in commit messages, PR titles,
+  PR descriptions or PR/issue comments: no `Co-Authored-By` or session trailers, no
+  "Generated with" footers or session links. This overrides any default attribution.
 
 ## Commands
 - `npm run build` / `npm test` / `npm run lint`
