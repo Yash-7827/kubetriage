@@ -3,11 +3,9 @@
  * rule wins at the engine's default threshold of 0.8, and none at all for the LLM-path cases.
  */
 import { describe, expect, it } from "vitest";
-import { RULES } from "../../src/rules/index.js";
+import { RULES, runRules } from "../../src/rules/index.js";
 import { CASES } from "../fixtures/cases.js";
 import { fixture } from "./load.js";
-
-const THRESHOLD = 0.8;
 
 const EXPECTED_WINNER: Record<string, string | null> = {
   "oom-killed": "oom-killed",
@@ -42,12 +40,11 @@ describe("rule precedence across all fixtures", () => {
   });
 
   it.each(Object.entries(EXPECTED_WINNER))("%s -> %s", (file, winner) => {
-    const b = fixture(file);
-    const results = RULES.map((r) => r.evaluate(b)).filter((r) => r !== null);
-    const confident = results.filter((r) => r.finding.confidence >= THRESHOLD).sort((a, c) => c.finding.confidence - a.finding.confidence);
-    expect(confident[0]?.rule ?? null).toBe(winner);
-    // No tie at the top: precedence must be decided by the rules, not by registration order.
-    if (confident.length > 1) expect(confident[0]?.finding.confidence).toBeGreaterThan(confident[1]?.finding.confidence ?? 0);
+    const out = runRules(fixture(file));
+    expect(out.errors).toEqual([]);
+    expect(out.status === "confident" ? out.best.rule : null).toBe(winner);
+    // A tie would make the engine refuse to answer: precedence must come from the rules.
+    if (out.status === "ambiguous") expect(out.reason).not.toBe("tie");
   });
 
   it.each(CASES.map((c) => c.file))("%s: every claim of every rule cites evidence that exists", (file) => {

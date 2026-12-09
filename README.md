@@ -61,3 +61,10 @@ below that, triage escalates to the LLM. Suggested fixes are text only and never
 | `crashloop-exit` | `CrashLoopBackOff` with a non-zero last exit; cause taken from the previous log | 0.85 self-contained (env/config/file); 0.7 other error line; 0.6 no signal; 0.5 dependency unreachable | `OOMKilled`; liveness kills | 03, (11) |
 
 Scenarios 11 and 12 match a rule only below 0.8, so they reach the LLM by design.
+
+The engine (`runRules` in `src/rules/engine.ts`) runs every rule and returns the
+highest-confidence result as `confident` when it is at or above the threshold (default 0.8,
+option `threshold`, any value in [0, 1]), or `ambiguous` otherwise: `no-match`,
+`below-threshold`, or `tie` when two rules share the top confidence (no forced answer). Either
+way it returns the best guess and up to two alternatives. A rule that throws or returns an
+invalid finding is skipped and listed in `errors`; it never fails the run.
