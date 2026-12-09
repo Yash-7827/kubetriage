@@ -78,6 +78,7 @@ export class MessagesProvider implements Provider {
 /** Typed SDK errors -> LlmError, most specific first. */
 export function toLlmError(err: unknown): LlmError {
   if (err instanceof LlmError) return err;
+  if (err instanceof Anthropic.CredentialsError) return new LlmError("auth", `no credentials: ${err.message}`);
   if (err instanceof Anthropic.APIUserAbortError) return new LlmError("aborted", "LLM call aborted");
   if (err instanceof Anthropic.APIConnectionTimeoutError) return new LlmError("timeout", "LLM call timed out");
   if (err instanceof Anthropic.APIConnectionError) return new LlmError("unavailable", `LLM connection error: ${err.message}`);

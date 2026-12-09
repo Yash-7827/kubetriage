@@ -50,7 +50,12 @@ export interface Config {
   agent: AgentConfig;
 }
 
-export const DEFAULT_MODEL = { anthropic: "claude-opus-5-5", bedrock: "anthropic.claude-opus-5-5" } as const;
+/**
+ * Sonnet 5.5 by default: with the SOW's $0.05 cap per LLM triage, Opus 5.5 could not afford even
+ * one useful call on scenario 12's real evidence (~7k input tokens). Override with
+ * KUBETRIAGE_LLM_MODEL.
+ */
+export const DEFAULT_MODEL = { anthropic: "claude-sonnet-5-5", bedrock: "anthropic.claude-sonnet-5-5" } as const;
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const e = EnvSchema.parse(env);

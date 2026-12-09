@@ -1,7 +1,8 @@
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
-import { MIN_CALL_TOKENS, runAgent, type AgentDeps } from "../../src/agent/index.js";
-import type { AgentConfig } from "../../src/config.js";
+import { MIN_CALL_TOKENS, nextCallTokens, runAgent, type AgentDeps } from "../../src/agent/index.js";
+import { DEFAULT_MODEL, loadConfig, type AgentConfig } from "../../src/config.js";
+import { priceFor } from "../../src/llm/pricing.js";
 import { LlmError, type ToolResultBlock } from "../../src/llm/types.js";
 import { runRules } from "../../src/rules/index.js";
 import { CASES } from "../fixtures/cases.js";
@@ -283,3 +284,21 @@ describe("agent: scenario 11 bundle", () => {
   });
 });
 
+
+describe("agent: default budget", () => {
+  // Scenario 12's real evidence prompt was estimated at ~6.9k tokens (~21k characters).
+  const REAL_PROMPT_CHARS = 21_000;
+  const none = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0, calls: 0 };
+
+  it("lets the default model make a full first call on a real-sized prompt within $0.05", () => {
+    const cfg = loadConfig({}).agent;
+    const provider = { price: priceFor(DEFAULT_MODEL.anthropic)! } as never;
+    expect(cfg.maxCostUsd).toBe(0.05);
+    expect(nextCallTokens(cfg, none, provider, REAL_PROMPT_CHARS, 0)).toBeGreaterThanOrEqual(3000);
+  });
+
+  it("documents why Opus 5.5 is not the default at $0.05", () => {
+    const provider = { price: priceFor("claude-opus-5-5")! } as never;
+    expect(nextCallTokens(loadConfig({}).agent, none, provider, REAL_PROMPT_CHARS, 0)).toBeLessThan(MIN_CALL_TOKENS);
+  });
+});

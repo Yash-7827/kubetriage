@@ -3,7 +3,7 @@ import { MessagesProvider, type Effort } from "./messages-provider.js";
 import type { Price } from "./types.js";
 
 export interface BedrockProviderOptions {
-  /** Bedrock model id, e.g. "anthropic.claude-opus-5-5". */
+  /** Bedrock model id, e.g. "anthropic.claude-sonnet-5-5". */
   model: string;
   effort: Effort;
   /** Defaults to AWS_REGION / AWS_DEFAULT_REGION. */
