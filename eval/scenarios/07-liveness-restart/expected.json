@@ -1,4 +1,5 @@
 {
   "rootCause": "liveness-restart",
-  "expectedPath": "rules"
+  "expectedPath": "rules",
+  "target": "deployment/search-indexer"
 }

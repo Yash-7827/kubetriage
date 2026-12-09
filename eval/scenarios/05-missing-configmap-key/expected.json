@@ -1,4 +1,5 @@
 {
   "rootCause": "missing-configmap-key",
-  "expectedPath": "rules"
+  "expectedPath": "rules",
+  "target": "deployment/catalog"
 }

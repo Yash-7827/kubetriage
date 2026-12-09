@@ -1,4 +1,5 @@
 {
   "rootCause": "oom-killed",
-  "expectedPath": "rules"
+  "expectedPath": "rules",
+  "target": "deployment/report-worker"
 }

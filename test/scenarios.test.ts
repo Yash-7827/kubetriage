@@ -75,6 +75,12 @@ describe("eval scenarios", () => {
       }
     });
 
+    it("targets a Deployment defined in its manifest", () => {
+      const name = s.expected.target.split("/")[1];
+      const docs = [...loadDocs(manifest), ...(existsSync(v2) ? loadDocs(v2) : [])];
+      expect(docs.some((d) => d.kind === "Deployment" && d.metadata?.name === name)).toBe(true);
+    });
+
     it("never ships a Secret (constraint 2: scenarios reference missing Secrets only)", () => {
       const docs = [...loadDocs(manifest), ...(existsSync(v2) ? loadDocs(v2) : [])];
       expect(docs.filter((d) => d.kind === "Secret")).toEqual([]);

@@ -1,4 +1,5 @@
 {
   "rootCause": "image-pull-backoff",
-  "expectedPath": "rules"
+  "expectedPath": "rules",
+  "target": "deployment/web"
 }
