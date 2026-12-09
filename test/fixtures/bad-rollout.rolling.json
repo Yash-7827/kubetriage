@@ -1,0 +1,248 @@
+{
+  "schemaVersion": 1,
+  "target": {
+    "kind": "deployment",
+    "namespace": "kt-test",
+    "name": "checkout"
+  },
+  "collectedAt": "2026-12-09T16:00:00.000Z",
+  "durationMs": 0,
+  "items": [
+    {
+      "id": "ev:deployment:checkout",
+      "kind": "deployment",
+      "summary": "Deployment checkout: 1/1 ready, 1 updated, 1 unavailable",
+      "data": {
+        "name": "checkout",
+        "revision": 2,
+        "changeCause": "v2.0.0 config format migration",
+        "replicas": 1,
+        "updatedReplicas": 1,
+        "readyReplicas": 1,
+        "availableReplicas": 1,
+        "unavailableReplicas": 1,
+        "strategy": "RollingUpdate",
+        "images": [
+          "busybox:1.36.1"
+        ],
+        "conditions": [
+          {
+            "type": "Progressing",
+            "status": "True",
+            "reason": "ReplicaSetUpdated",
+            "message": "ReplicaSet \"checkout-7f8e9d0c1\" is progressing."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:replicaset:checkout-5a4b3c2d1",
+      "kind": "replicaset",
+      "summary": "ReplicaSet checkout-5a4b3c2d1 revision 1 \"v1.9.0 initial release\": 1/1 ready, images nginx:1.27.3-alpine",
+      "data": {
+        "name": "checkout-5a4b3c2d1",
+        "revision": 1,
+        "changeCause": "v1.9.0 initial release",
+        "owner": {
+          "kind": "Deployment",
+          "name": "checkout"
+        },
+        "createdAt": "2026-12-09T15:00:10.000Z",
+        "replicas": 1,
+        "readyReplicas": 1,
+        "availableReplicas": 1,
+        "images": [
+          "nginx:1.27.3-alpine"
+        ]
+      }
+    },
+    {
+      "id": "ev:replicaset:checkout-7f8e9d0c1",
+      "kind": "replicaset",
+      "summary": "ReplicaSet checkout-7f8e9d0c1 revision 2 \"v2.0.0 config format migration\": 0/1 ready, images nginx:1.27.3-alpine",
+      "data": {
+        "name": "checkout-7f8e9d0c1",
+        "revision": 2,
+        "changeCause": "v2.0.0 config format migration",
+        "owner": {
+          "kind": "Deployment",
+          "name": "checkout"
+        },
+        "createdAt": "2026-12-09T15:00:20.000Z",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "images": [
+          "nginx:1.27.3-alpine"
+        ]
+      }
+    },
+    {
+      "id": "ev:pod:checkout-7f8e9d0c1-n3w00",
+      "kind": "pod",
+      "summary": "Pod checkout-7f8e9d0c1-n3w00 is Pending (node=docker-desktop)",
+      "data": {
+        "namespace": "kt-test",
+        "name": "checkout-7f8e9d0c1-n3w00",
+        "phase": "Pending",
+        "nodeName": "docker-desktop",
+        "createdAt": "2026-12-09T15:00:00.000Z",
+        "deletionRequested": false,
+        "owner": {
+          "kind": "ReplicaSet",
+          "name": "checkout-7f8e9d0c1"
+        },
+        "restartPolicy": "Always",
+        "nodeSelector": {},
+        "tolerations": [],
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "False"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:container:checkout-7f8e9d0c1-n3w00/checkout",
+      "kind": "container",
+      "summary": "Container checkout in checkout-7f8e9d0c1-n3w00: waiting ContainerCreating, ready=false, restarts=0",
+      "data": {
+        "pod": "checkout-7f8e9d0c1-n3w00",
+        "name": "checkout",
+        "init": false,
+        "image": "nginx:1.27.3-alpine",
+        "ready": false,
+        "restartCount": 0,
+        "state": {
+          "kind": "waiting",
+          "reason": "ContainerCreating"
+        },
+        "requests": {},
+        "limits": {},
+        "ports": [
+          80
+        ],
+        "readinessProbe": {
+          "handler": "httpGet :80/",
+          "periodSeconds": 5,
+          "failureThreshold": 3
+        },
+        "command": [],
+        "env": [],
+        "envFrom": []
+      }
+    },
+    {
+      "id": "ev:node:docker-desktop",
+      "kind": "node",
+      "summary": "Node docker-desktop: Ready, no pressure; allocatable cpu=8 memory=15Gi",
+      "data": {
+        "name": "docker-desktop",
+        "unschedulable": false,
+        "conditions": [
+          {
+            "type": "MemoryPressure",
+            "status": "False"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady"
+          }
+        ],
+        "capacity": {
+          "cpu": "8",
+          "memory": "16Gi",
+          "pods": "110"
+        },
+        "allocatable": {
+          "cpu": "8",
+          "memory": "15Gi",
+          "pods": "110"
+        },
+        "taints": [],
+        "labels": {
+          "kubernetes.io/hostname": "docker-desktop"
+        }
+      }
+    },
+    {
+      "id": "ev:pod:checkout-5a4b3c2d1-0ld11",
+      "kind": "pod",
+      "summary": "Pod checkout-5a4b3c2d1-0ld11 is Running (node=docker-desktop)",
+      "data": {
+        "namespace": "kt-test",
+        "name": "checkout-5a4b3c2d1-0ld11",
+        "phase": "Running",
+        "nodeName": "docker-desktop",
+        "createdAt": "2026-12-09T15:00:00.000Z",
+        "deletionRequested": false,
+        "owner": {
+          "kind": "ReplicaSet",
+          "name": "checkout-5a4b3c2d1"
+        },
+        "restartPolicy": "Always",
+        "nodeSelector": {},
+        "tolerations": [],
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "True"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:container:checkout-5a4b3c2d1-0ld11/checkout",
+      "kind": "container",
+      "summary": "Container checkout in checkout-5a4b3c2d1-0ld11: running, ready=true, restarts=0",
+      "data": {
+        "pod": "checkout-5a4b3c2d1-0ld11",
+        "name": "checkout",
+        "init": false,
+        "image": "nginx:1.27.3-alpine",
+        "ready": true,
+        "restartCount": 0,
+        "state": {
+          "kind": "running",
+          "startedAt": "2026-12-09T15:00:05.000Z"
+        },
+        "requests": {},
+        "limits": {},
+        "ports": [
+          80
+        ],
+        "readinessProbe": {
+          "handler": "httpGet :80/",
+          "periodSeconds": 5,
+          "failureThreshold": 3
+        },
+        "command": [],
+        "env": [],
+        "envFrom": []
+      }
+    },
+    {
+      "id": "ev:log:checkout-5a4b3c2d1-0ld11/checkout:current",
+      "kind": "log",
+      "summary": "Current log of checkout-5a4b3c2d1-0ld11/checkout (1 lines)",
+      "data": {
+        "pod": "checkout-5a4b3c2d1-0ld11",
+        "container": "checkout",
+        "previous": false,
+        "text": "listening on :80",
+        "lineCount": 1,
+        "truncated": false
+      }
+    }
+  ],
+  "redaction": {
+    "applied": true,
+    "counts": {}
+  }
+}

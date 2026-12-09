@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "target": {
+    "kind": "pod",
+    "namespace": "kt-test",
+    "name": "gpu-inference-3c4d5e6f7-q8w7e"
+  },
+  "collectedAt": "2026-12-09T16:00:00.000Z",
+  "durationMs": 0,
+  "items": [
+    {
+      "id": "ev:pod:gpu-inference-3c4d5e6f7-q8w7e",
+      "kind": "pod",
+      "summary": "Pod gpu-inference-3c4d5e6f7-q8w7e is Pending (node=docker-desktop)",
+      "data": {
+        "namespace": "kt-test",
+        "name": "gpu-inference-3c4d5e6f7-q8w7e",
+        "phase": "Pending",
+        "nodeName": "docker-desktop",
+        "createdAt": "2026-12-09T15:00:00.000Z",
+        "deletionRequested": false,
+        "owner": {
+          "kind": "ReplicaSet",
+          "name": "gpu-inference-3c4d5e6f7"
+        },
+        "restartPolicy": "Always",
+        "nodeSelector": {},
+        "tolerations": [],
+        "conditions": [
+          {
+            "type": "PodScheduled",
+            "status": "True"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:container:gpu-inference-3c4d5e6f7-q8w7e/batch",
+      "kind": "container",
+      "summary": "Container batch in gpu-inference-3c4d5e6f7-q8w7e: waiting ContainerCreating, ready=false, restarts=0",
+      "data": {
+        "pod": "gpu-inference-3c4d5e6f7-q8w7e",
+        "name": "batch",
+        "init": false,
+        "image": "busybox:1.36.1",
+        "ready": false,
+        "restartCount": 0,
+        "state": {
+          "kind": "waiting",
+          "reason": "ContainerCreating"
+        },
+        "requests": {
+          "cpu": "10m",
+          "memory": "16Mi"
+        },
+        "limits": {},
+        "ports": [],
+        "command": [],
+        "env": [],
+        "envFrom": []
+      }
+    },
+    {
+      "id": "ev:node:docker-desktop",
+      "kind": "node",
+      "summary": "Node docker-desktop: Ready, no pressure; allocatable cpu=8 memory=15Gi",
+      "data": {
+        "name": "docker-desktop",
+        "unschedulable": false,
+        "conditions": [
+          {
+            "type": "MemoryPressure",
+            "status": "False"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady"
+          }
+        ],
+        "capacity": {
+          "cpu": "8",
+          "memory": "16Gi",
+          "pods": "110"
+        },
+        "allocatable": {
+          "cpu": "8",
+          "memory": "15Gi",
+          "pods": "110"
+        },
+        "taints": [],
+        "labels": {
+          "kubernetes.io/hostname": "docker-desktop"
+        }
+      }
+    },
+    {
+      "id": "ev:replicaset:gpu-inference-3c4d5e6f7",
+      "kind": "replicaset",
+      "summary": "ReplicaSet gpu-inference-3c4d5e6f7 revision 1: 0/1 ready, images busybox:1.36.1",
+      "data": {
+        "name": "gpu-inference-3c4d5e6f7",
+        "revision": 1,
+        "owner": {
+          "kind": "Deployment",
+          "name": "gpu-inference"
+        },
+        "createdAt": "2026-12-09T15:00:10.000Z",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "images": [
+          "busybox:1.36.1"
+        ]
+      }
+    },
+    {
+      "id": "ev:deployment:gpu-inference",
+      "kind": "deployment",
+      "summary": "Deployment gpu-inference: 0/1 ready, 1 updated, 1 unavailable; Available=False (MinimumReplicasUnavailable)",
+      "data": {
+        "name": "gpu-inference",
+        "revision": 1,
+        "replicas": 1,
+        "updatedReplicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "unavailableReplicas": 1,
+        "strategy": "RollingUpdate",
+        "images": [
+          "busybox:1.36.1"
+        ],
+        "conditions": [
+          {
+            "type": "Available",
+            "status": "False",
+            "reason": "MinimumReplicasUnavailable",
+            "message": "Deployment does not have minimum availability."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:event:1",
+      "kind": "event",
+      "summary": "Normal Scheduled (x1) on Pod/gpu-inference-3c4d5e6f7-q8w7e: Successfully assigned kt-test/gpu-inference-3c4d5e6f7-q8w7e to docker-desktop",
+      "data": {
+        "type": "Normal",
+        "reason": "Scheduled",
+        "message": "Successfully assigned kt-test/gpu-inference-3c4d5e6f7-q8w7e to docker-desktop",
+        "count": 1,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "gpu-inference-3c4d5e6f7-q8w7e"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:59:50.000Z",
+        "lastTimestamp": "2026-12-09T15:59:50.000Z"
+      }
+    }
+  ],
+  "redaction": {
+    "applied": true,
+    "counts": {}
+  }
+}

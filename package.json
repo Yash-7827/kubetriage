@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint .",
-    "dev:server": "tsx src/server.ts"
+    "dev:server": "tsx src/server.ts",
+    "fixtures:rules": "tsx test/fixtures/build-rule-fixtures.ts"
   },
   "dependencies": {
     "@kubernetes/client-node": "^2.0.2",

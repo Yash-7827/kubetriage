@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "target": {
+    "kind": "pod",
+    "namespace": "kt-test",
+    "name": "web-5f6d7c8b9-k3m4n"
+  },
+  "collectedAt": "2026-12-09T16:00:00.000Z",
+  "durationMs": 0,
+  "items": [
+    {
+      "id": "ev:pod:web-5f6d7c8b9-k3m4n",
+      "kind": "pod",
+      "summary": "Pod web-5f6d7c8b9-k3m4n is Pending (node=docker-desktop)",
+      "data": {
+        "namespace": "kt-test",
+        "name": "web-5f6d7c8b9-k3m4n",
+        "phase": "Pending",
+        "nodeName": "docker-desktop",
+        "createdAt": "2026-12-09T15:00:00.000Z",
+        "deletionRequested": false,
+        "owner": {
+          "kind": "ReplicaSet",
+          "name": "web-5f6d7c8b9"
+        },
+        "restartPolicy": "Always",
+        "nodeSelector": {},
+        "tolerations": [],
+        "conditions": []
+      }
+    },
+    {
+      "id": "ev:container:web-5f6d7c8b9-k3m4n/web",
+      "kind": "container",
+      "summary": "Container web in web-5f6d7c8b9-k3m4n: waiting ErrImagePull, ready=false, restarts=0",
+      "data": {
+        "pod": "web-5f6d7c8b9-k3m4n",
+        "name": "web",
+        "init": false,
+        "image": "nginx:1.27.3-does-not-exist",
+        "ready": false,
+        "restartCount": 0,
+        "state": {
+          "kind": "waiting",
+          "reason": "ErrImagePull",
+          "message": "pull access denied"
+        },
+        "requests": {},
+        "limits": {},
+        "ports": [
+          80
+        ],
+        "command": [],
+        "env": [],
+        "envFrom": []
+      }
+    },
+    {
+      "id": "ev:node:docker-desktop",
+      "kind": "node",
+      "summary": "Node docker-desktop: Ready, no pressure; allocatable cpu=8 memory=15Gi",
+      "data": {
+        "name": "docker-desktop",
+        "unschedulable": false,
+        "conditions": [
+          {
+            "type": "MemoryPressure",
+            "status": "False"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady"
+          }
+        ],
+        "capacity": {
+          "cpu": "8",
+          "memory": "16Gi",
+          "pods": "110"
+        },
+        "allocatable": {
+          "cpu": "8",
+          "memory": "15Gi",
+          "pods": "110"
+        },
+        "taints": [],
+        "labels": {
+          "kubernetes.io/hostname": "docker-desktop"
+        }
+      }
+    },
+    {
+      "id": "ev:replicaset:web-5f6d7c8b9",
+      "kind": "replicaset",
+      "summary": "ReplicaSet web-5f6d7c8b9 revision 1: 0/1 ready, images nginx:1.27.3-does-not-exist",
+      "data": {
+        "name": "web-5f6d7c8b9",
+        "revision": 1,
+        "owner": {
+          "kind": "Deployment",
+          "name": "web"
+        },
+        "createdAt": "2026-12-09T15:00:10.000Z",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "images": [
+          "nginx:1.27.3-does-not-exist"
+        ]
+      }
+    },
+    {
+      "id": "ev:deployment:web",
+      "kind": "deployment",
+      "summary": "Deployment web: 0/1 ready, 1 updated, 1 unavailable; Available=False (MinimumReplicasUnavailable)",
+      "data": {
+        "name": "web",
+        "revision": 1,
+        "replicas": 1,
+        "updatedReplicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "unavailableReplicas": 1,
+        "strategy": "RollingUpdate",
+        "images": [
+          "nginx:1.27.3-does-not-exist"
+        ],
+        "conditions": [
+          {
+            "type": "Available",
+            "status": "False",
+            "reason": "MinimumReplicasUnavailable",
+            "message": "Deployment does not have minimum availability."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:event:1",
+      "kind": "event",
+      "summary": "Normal Pulling (x4) on Pod/web-5f6d7c8b9-k3m4n: Pulling image \"nginx:1.27.3-does-not-exist\"",
+      "data": {
+        "type": "Normal",
+        "reason": "Pulling",
+        "message": "Pulling image \"nginx:1.27.3-does-not-exist\"",
+        "count": 4,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "web-5f6d7c8b9-k3m4n"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:00:10.000Z",
+        "lastTimestamp": "2026-12-09T15:00:10.000Z"
+      }
+    },
+    {
+      "id": "ev:event:2",
+      "kind": "event",
+      "summary": "Warning Failed (x4) on Pod/web-5f6d7c8b9-k3m4n: Failed to pull image \"nginx:1.27.3-does-not-exist\": Error response from daemon: pull access denied for registry.example.com/web, repository does not exist or may require 'docker login': denied: requested access to the resource is denied",
+      "data": {
+        "type": "Warning",
+        "reason": "Failed",
+        "message": "Failed to pull image \"nginx:1.27.3-does-not-exist\": Error response from daemon: pull access denied for registry.example.com/web, repository does not exist or may require 'docker login': denied: requested access to the resource is denied",
+        "count": 4,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "web-5f6d7c8b9-k3m4n"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:00:12.000Z",
+        "lastTimestamp": "2026-12-09T15:00:12.000Z"
+      }
+    },
+    {
+      "id": "ev:event:3",
+      "kind": "event",
+      "summary": "Warning Failed (x4) on Pod/web-5f6d7c8b9-k3m4n: Error: ErrImagePull",
+      "data": {
+        "type": "Warning",
+        "reason": "Failed",
+        "message": "Error: ErrImagePull",
+        "count": 4,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "web-5f6d7c8b9-k3m4n"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:00:12.000Z",
+        "lastTimestamp": "2026-12-09T15:00:12.000Z"
+      }
+    },
+    {
+      "id": "ev:event:4",
+      "kind": "event",
+      "summary": "Normal BackOff (x20) on Pod/web-5f6d7c8b9-k3m4n: Back-off pulling image \"nginx:1.27.3-does-not-exist\"",
+      "data": {
+        "type": "Normal",
+        "reason": "BackOff",
+        "message": "Back-off pulling image \"nginx:1.27.3-does-not-exist\"",
+        "count": 20,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "web-5f6d7c8b9-k3m4n"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:15:00.000Z",
+        "lastTimestamp": "2026-12-09T15:15:00.000Z"
+      }
+    }
+  ],
+  "redaction": {
+    "applied": true,
+    "counts": {}
+  }
+}
