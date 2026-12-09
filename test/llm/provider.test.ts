@@ -114,6 +114,7 @@ describe("MessagesProvider", () => {
 describe("toLlmError", () => {
   const h = new Headers();
   it.each([
+    [new Anthropic.CredentialsError("Could not resolve authentication method"), "auth"],
     [new Anthropic.APIUserAbortError(), "aborted"],
     [new Anthropic.APIConnectionTimeoutError(), "timeout"],
     [new Anthropic.APIConnectionError({ message: "ECONNRESET" }), "unavailable"],
