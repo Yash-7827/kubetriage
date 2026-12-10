@@ -1,7 +1,8 @@
 /** The `submit_finding` tool: the agent's only way to answer, validated with Zod (FR-7). */
 import { z } from "zod";
 import type { LlmTool } from "../llm/types.js";
-import { RootCauseSchema, type CitedClaim, type VerifiedFinding } from "../types.js";
+import { RootCauseSchema, type Downgrade, type DroppedClaim, type VerifiedFinding } from "../types.js";
+import { verifyFindings } from "../verify/index.js";
 
 const claimJson = {
   type: "object",
@@ -44,46 +45,28 @@ const FindingInput = z.object({
 });
 const SubmitInput = FindingInput.extend({ alternatives: z.array(FindingInput).max(2) });
 
-export interface DroppedClaim {
-  text: string;
-  reason: string;
-}
-
 export type SubmitResult =
-  | { ok: true; finding: VerifiedFinding; alternatives: VerifiedFinding[]; dropped: DroppedClaim[] }
+  | { ok: true; finding: VerifiedFinding; alternatives: VerifiedFinding[]; dropped: DroppedClaim[]; downgraded: Downgrade[] }
   | { ok: false; error: string };
 
 /**
- * Validates a submission. Ids the run has never seen are removed; a claim left with no valid id
- * is dropped (and reported). The main finding must keep at least one cited claim.
+ * Validates a submission and runs it through the verifier: unknown ids are removed, claims left
+ * with none are dropped (and recorded), and a finding that lost claims is downgraded. The main
+ * finding must keep at least one cited claim, or the model is asked to try again.
  */
 export function checkSubmission(input: unknown, known: (id: string) => boolean): SubmitResult {
   const parsed = SubmitInput.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: `invalid finding: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}` };
   }
-  const dropped: DroppedClaim[] = [];
-  const unknownIds = new Set<string>();
-  const cite = (f: z.infer<typeof FindingInput>): VerifiedFinding | null => {
-    const claims: CitedClaim[] = [];
-    for (const c of f.claims) {
-      const ids = [...new Set(c.evidenceIds.filter((id) => known(id)))];
-      c.evidenceIds.filter((id) => !known(id)).forEach((id) => unknownIds.add(id));
-      if (ids.length > 0) claims.push({ text: c.text, evidenceIds: ids });
-      else dropped.push({ text: c.text, reason: c.evidenceIds.length === 0 ? "no evidence cited" : `cites unknown evidence ${c.evidenceIds.join(", ")}` });
-    }
-    if (claims.length === 0) return null;
-    const out: VerifiedFinding = { rootCause: f.rootCause, summary: f.summary, confidence: f.confidence, claims };
-    if (f.suggestedFix.trim()) out.suggestedFix = f.suggestedFix.trim();
-    return out;
-  };
-  const finding = cite(parsed.data);
-  if (!finding) {
+  const { alternatives, ...main } = parsed.data;
+  const v = verifyFindings({ finding: main, alternatives }, known);
+  if (!v.finding) {
+    const unknownIds = [...new Set(main.claims.flatMap((c) => c.evidenceIds).filter((id) => !known(id)))];
     return {
       ok: false,
-      error: `no claim cites known evidence${unknownIds.size ? ` (unknown ids: ${[...unknownIds].join(", ")})` : ""}; cite the ids shown in the evidence`,
+      error: `no claim cites known evidence${unknownIds.length ? ` (unknown ids: ${unknownIds.join(", ")})` : ""}; cite the ids shown in the evidence`,
     };
   }
-  const alternatives = parsed.data.alternatives.map(cite).filter((f): f is VerifiedFinding => f !== null);
-  return { ok: true, finding, alternatives, dropped };
+  return { ok: true, finding: v.finding, alternatives: v.alternatives, dropped: v.dropped, downgraded: v.downgraded };
 }

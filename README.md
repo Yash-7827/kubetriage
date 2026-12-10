@@ -2,8 +2,8 @@
 
 Read-only, evidence-cited incident triage for Kubernetes. See [`docs/SOW.md`](docs/SOW.md) for the full spec.
 
-> Status: evidence collector, redactor, rules, rule engine, LLM provider layer and agent are
-> implemented; the verifier, reports and the `triage` command are not yet.
+> Status: the full pipeline (collector, redactor, rules, LLM agent, verifier, Markdown/JSON
+> reports, CLI and HTTP server) is implemented. Eval in CI, Helm chart and ADRs come next.
 
 ## Quick start (local, Docker Desktop)
 
@@ -23,6 +23,63 @@ make scenarios-down    # deletes only the labelled kt-* namespaces
 Every Makefile target passes `--context "$KUBE_CONTEXT"` explicitly (default `docker-desktop`) and
 refuses any context other than `docker-desktop` or `kind-kubetriage`. Your current kube context is
 never read or changed. CI uses kind (`KUBE_CONTEXT=kind-kubetriage make kind-up`).
+
+## Triage
+
+```bash
+npm run build
+KUBE_CONTEXT=docker-desktop node dist/cli.js kt-01-oom-killed/<pod>              # Markdown report
+node dist/cli.js kt-10-bad-rollout/deployment/checkout --context docker-desktop --json
+node dist/cli.js kt-12-probe-config-mixed/<pod> --context docker-desktop --simulate-llm-outage
+```
+
+The pipeline is collect → redact → rules → LLM agent (only when the rules are ambiguous) → verify →
+report. The report gives the root cause, confidence, the claims with the evidence ids they cite,
+a suggested `kubectl` fix (text only, never executed), up to 2 alternative hypotheses, the cited
+evidence, the path (`rules`, `llm` or `fallback`), tokens, cost and duration. `--json` (or
+`--format json`) prints the same report as JSON (`ReportSchema` in `src/types.ts`).
+
+| Flag | Meaning |
+|---|---|
+| `--context <name>` | Kube context (default `$KUBE_CONTEXT`; in a pod, its ServiceAccount). The current context is never used |
+| `--format markdown\|json`, `--json` | Report format (default Markdown) |
+| `--timeout <ms>` | Evidence collection deadline (default 15000) |
+| `--threshold <0-1>` | Rule confidence that skips the LLM (default 0.8) |
+| `--no-llm` | Never call the LLM: ambiguous cases get the rules-only report, path `rules` |
+| `--simulate-llm-outage` | The LLM is "down": escalations take the real fallback path and return the rules-only report, path `fallback`, flagged `llm_unavailable` |
+
+**Verifier** (`src/verify/`). Every finding, from the rules or the LLM, is checked against the
+evidence the run holds (the bundle plus anything the agent fetched). Unknown ids are removed from
+a claim; a claim left with none is dropped; a finding that lost claims has its confidence scaled
+by kept / total claims; a finding with no cited claim is dropped. The report lists every removal
+(`droppedClaims`, `downgraded`) and the Markdown shows them under "Removed by the verifier".
+
+**Flags.** `llm_unavailable` (LLM timeout, error, refusal or simulated outage), `budget_exhausted`
+(token or cost cap hit) and `ambiguous` (no finding, a finding below the threshold, or a tie).
+Missing RBAC permissions are listed by verb and resource.
+
+**HTTP server** (`npm run dev:server`, or `node dist/server.js`; port `$PORT`, default 8080):
+
+| Route | Body / query | Response |
+|---|---|---|
+| `POST /triage` | `{"target": "<ns>/<pod>" \| "<ns>/deployment/<name>", "format"?: "json" \| "markdown", "simulateLlmOutage"?: true}` | The report (200), 400 bad input, 409 target already running, 429 busy |
+| `POST /webhook/alertmanager` | Alertmanager webhook (version 4) | 202 at once with `accepted` (target, traceId) and `skipped`; each firing alert with a `namespace` and a `pod` (or `deployment`) label is triaged in the background, at most 10 per call |
+| `GET /reports/:traceId` | `?format=json\|markdown` | One of the last 100 reports |
+| `GET /healthz` | | `{"status":"ok"}` |
+
+At most 4 triages run at once (`/triage` and webhook together), and one target is never triaged
+twice at the same time. Reports contain redacted logs and events and an escalation costs money, so
+set `KUBETRIAGE_API_TOKEN` to require `Authorization: Bearer <token>` on every route but `/healthz`.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KUBETRIAGE_RULE_THRESHOLD` | `0.8` | Rule-engine confidence threshold |
+| `KUBETRIAGE_COLLECT_TIMEOUT_MS` | `15000` | Evidence collection deadline |
+| `KUBETRIAGE_SIMULATE_LLM_OUTAGE` | unset | `1` or `true`: same as `--simulate-llm-outage`, for the CLI and the server |
+| `KUBETRIAGE_API_TOKEN` | unset | Bearer token the server requires |
+
+Every run logs one `triage complete` JSON line with `traceId`, `path`, `rootCause`, `confidence`,
+`flags`, `tokens`, `costUsd`, `uncitedClaims` and `durationMs`.
 
 ## LLM agent
 

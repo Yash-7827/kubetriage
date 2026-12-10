@@ -14,8 +14,8 @@ import { logger as rootLogger } from "../logger.js";
 import { addUsage, LlmError, totalTokens, ZERO_USAGE, type LlmMessage, type Provider, type ToolResultBlock, type ToolUseBlock, type Usage } from "../llm/types.js";
 import type { LogSource } from "../logsource/types.js";
 import type { EngineOutcome } from "../rules/index.js";
-import type { EvidenceItem, RedactedEvidenceBundle, VerifiedFinding } from "../types.js";
-import { checkSubmission, SUBMIT_FINDING_TOOL, type DroppedClaim } from "./finding.js";
+import type { Downgrade, DroppedClaim, EvidenceItem, RedactedEvidenceBundle, VerifiedFinding } from "../types.js";
+import { checkSubmission, SUBMIT_FINDING_TOOL } from "./finding.js";
 import { initialPrompt, systemPrompt } from "./prompt.js";
 import { READ_ONLY_TOOLS, ToolRunner } from "./tools.js";
 
@@ -46,7 +46,7 @@ interface Common {
 }
 
 export type AgentOutcome =
-  | (Common & { status: "ok"; finding: VerifiedFinding; alternatives: VerifiedFinding[]; droppedClaims: DroppedClaim[] })
+  | (Common & { status: "ok"; finding: VerifiedFinding; alternatives: VerifiedFinding[]; droppedClaims: DroppedClaim[]; downgraded: Downgrade[] })
   | (Common & {
       status: "fallback";
       reason: FallbackReason;
@@ -149,7 +149,7 @@ export async function runAgent(input: AgentInput, deps: AgentDeps, cfg: AgentCon
           const runner = tools;
           const checked = checkSubmission(call.input, (id) => runner.has(id));
           if (checked.ok) {
-            const outcome: AgentOutcome = { ...common(), status: "ok", finding: checked.finding, alternatives: checked.alternatives, droppedClaims: checked.dropped };
+            const outcome: AgentOutcome = { ...common(), status: "ok", finding: checked.finding, alternatives: checked.alternatives, droppedClaims: checked.dropped, downgraded: checked.downgraded };
             log.info(
               { path: "llm", rootCause: checked.finding.rootCause, confidence: checked.finding.confidence, steps, tokens: totalTokens(usage), costUsd: usage.costUsd, durationMs: outcome.durationMs },
               "agent finished",

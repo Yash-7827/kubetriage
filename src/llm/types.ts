@@ -51,7 +51,7 @@ export interface Price {
 }
 
 export interface Provider {
-  readonly name: "anthropic" | "bedrock" | "mock";
+  readonly name: "anthropic" | "bedrock" | "mock" | "outage";
   readonly model: string;
   /** Price of the configured model, so callers can bound a call's cost before making it. */
   readonly price: Price;

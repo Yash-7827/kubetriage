@@ -12,3 +12,4 @@ export function createProvider(cfg: LlmConfig): Provider {
     ? bedrockProvider({ model: cfg.model, effort: cfg.effort, region: cfg.region, price: cfg.price })
     : anthropicProvider({ model: cfg.model, effort: cfg.effort, price: cfg.price });
 }
+export { outageProvider, SIMULATED_OUTAGE_MESSAGE } from "./outage.js";
