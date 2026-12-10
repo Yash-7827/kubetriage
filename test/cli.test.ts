@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { main, type CliIO } from "../src/cli.js";
-import { EvidenceBundleSchema } from "../src/types.js";
+import { EvidenceBundleSchema, ReportSchema } from "../src/types.js";
+import { CASES } from "./fixtures/cases.js";
+import { calls, finding, MockProvider, toolUse, type Step } from "./helpers/mock-provider.js";
 import { FakeSecrets } from "./helpers/fake-secrets.js";
 import { FakeCluster, NS, pod } from "./helpers/fake-cluster.js";
 
@@ -98,6 +100,106 @@ describe("kubetriage collect", () => {
       throw new Error("boom");
     };
     await expect(main(["collect", `${NS}/x`], t.value)).rejects.toThrow("boom");
+  });
+});
+
+describe("kubetriage <target>", () => {
+  /** CLI IO over a fixture case's cluster, with a scripted provider and an isolated environment. */
+  function triageIO(file: string, script: Step[] = [], env: NodeJS.ProcessEnv = {}) {
+    const c = CASES.find((x) => x.file === file)!;
+    const t = io(c.cluster());
+    const provider = new MockProvider(script);
+    const created: string[] = [];
+    t.value.env = env;
+    t.value.provider = (cfg) => {
+      created.push(cfg.model);
+      return provider;
+    };
+    const label = c.target.kind === "deployment" ? `${c.target.namespace}/deployment/${c.target.name}` : `${c.target.namespace}/${c.target.name}`;
+    return { ...t, provider, created, label };
+  }
+
+  it("prints a markdown report for a case the rules answer, without creating a provider", async () => {
+    const t = triageIO("oom-killed");
+    expect(await main([t.label, "--context", "docker-desktop"], t.value)).toBe(0);
+    const md = t.out.join("\n");
+    expect(md).toContain("## Root cause: `oom-killed`");
+    expect(md).toContain("**Suggested fix** (not executed");
+    expect(md).toMatch(/\| rules \| not called \| 0 \/ 0 \| \$0\.0000 \|/);
+    expect(t.created).toEqual([]);
+    expect(t.contexts).toEqual(["docker-desktop"]);
+  });
+
+  it("prints a schema-valid JSON report with --json or --format json", async () => {
+    for (const flags of [["--json"], ["--format", "json"]]) {
+      const t = triageIO("bad-rollout");
+      expect(await main([t.label, ...flags], t.value)).toBe(0);
+      const r = ReportSchema.parse(JSON.parse(t.out.join("\n")));
+      expect(r.target).toMatchObject({ kind: "deployment", name: "checkout" });
+      expect(r.finding?.rootCause).toBe("bad-rollout");
+    }
+  });
+
+  it("escalates an ambiguous case to the configured provider", async () => {
+    const t = triageIO("probe-config-mixed", [calls(toolUse("submit_finding", finding()))], { KUBETRIAGE_LLM_MODEL: "claude-haiku-5-5" });
+    expect(await main([t.label, "--json"], t.value)).toBe(0);
+    const r = ReportSchema.parse(JSON.parse(t.out.join("\n")));
+    expect(r.path).toBe("llm");
+    expect(r.finding?.rootCause).toBe("config-error-causes-probe-failure");
+    expect(t.created).toEqual(["claude-haiku-5-5"]);
+  });
+
+  it.each([
+    ["the --simulate-llm-outage flag", ["--simulate-llm-outage"], {}],
+    ["KUBETRIAGE_SIMULATE_LLM_OUTAGE=1", [], { KUBETRIAGE_SIMULATE_LLM_OUTAGE: "1" }],
+  ])("simulated LLM outage (%s) returns the rules-only report", async (_name, flags, env) => {
+    const t = triageIO("probe-config-mixed", [], env);
+    const argv = [t.label, "--json", ...flags];
+    expect(await main(argv, t.value)).toBe(0);
+    const r = ReportSchema.parse(JSON.parse(t.out.join("\n")));
+    expect(r.path).toBe("fallback");
+    expect(r.flags).toContain("llm_unavailable");
+    expect(r.finding?.rootCause).toBe("liveness-restart");
+    expect(r.usage.costUsd).toBe(0);
+    expect(t.created).toEqual([]);
+    expect(t.provider.requests).toHaveLength(0);
+  });
+
+  it("--no-llm never calls the LLM", async () => {
+    const t = triageIO("probe-config-mixed");
+    expect(await main([t.label, "--json", "--no-llm"], t.value)).toBe(0);
+    const r = ReportSchema.parse(JSON.parse(t.out.join("\n")));
+    expect(r.path).toBe("rules");
+    expect(r.flags).toEqual(["ambiguous"]);
+    expect(t.created).toEqual([]);
+  });
+
+  it("--threshold lowers the bar for a rules answer", async () => {
+    const t = triageIO("probe-config-mixed");
+    expect(await main([t.label, "--json", "--threshold", "0.5"], t.value)).toBe(0);
+    const r = ReportSchema.parse(JSON.parse(t.out.join("\n")));
+    expect(r.path).toBe("rules");
+    expect(r.threshold).toBe(0.5);
+    expect(t.created).toEqual([]);
+  });
+
+  it.each([
+    [["kt-01/x", "--format", "html"], "--format must be markdown or json"],
+    [["kt-01/x", "--threshold", "2"], "--threshold must be a number between 0 and 1"],
+    [["kt-01/x", "--threshold", ""], "--threshold must be a number between 0 and 1"],
+    [["kt-01/x", "--timeout", "0"], "--timeout must be a positive integer"],
+    [["kt-01/x", "kt-01/y"], "usage:"],
+    [["not-a-target"], "invalid target"],
+  ])("rejects %j", async (argv, message) => {
+    const t = triageIO("oom-killed");
+    expect(await main(argv, t.value)).toBe(2);
+    expect(t.err.join("\n")).toContain(message);
+  });
+
+  it("rejects invalid configuration with exit 2", async () => {
+    const t = triageIO("oom-killed", [], { KUBETRIAGE_LLM_PROVIDER: "openai" });
+    expect(await main([t.label], t.value)).toBe(2);
+    expect(t.err.join("\n")).toContain("invalid configuration");
   });
 });
 
