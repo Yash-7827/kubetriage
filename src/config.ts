@@ -22,6 +22,13 @@ const EnvSchema = z.object({
   KUBETRIAGE_AGENT_TIMEOUT_MS: num(25_000),
   KUBETRIAGE_LLM_CALL_TIMEOUT_MS: num(20_000),
   KUBETRIAGE_LLM_MAX_TOKENS_PER_CALL: z.coerce.number().int().positive().default(4096),
+  KUBETRIAGE_RULE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.8),
+  KUBETRIAGE_COLLECT_TIMEOUT_MS: num(15_000),
+  /** Test switch: the LLM is "down", so every escalation must fall back to the rules-only report. */
+  KUBETRIAGE_SIMULATE_LLM_OUTAGE: z
+    .enum(["", "0", "1", "false", "true"])
+    .default("")
+    .transform((v) => v === "1" || v === "true"),
 });
 
 export interface LlmConfig {
@@ -45,9 +52,19 @@ export interface AgentConfig {
   maxTokensPerCall: number;
 }
 
+export interface TriageConfig {
+  /** Rule-engine confidence threshold (FR-5). */
+  threshold: number;
+  /** Evidence collection deadline (FR-2). */
+  collectTimeoutMs: number;
+  /** Swap the LLM provider for one that always fails (SOW §10 LLM-outage test). */
+  simulateLlmOutage: boolean;
+}
+
 export interface Config {
   llm: LlmConfig;
   agent: AgentConfig;
+  triage: TriageConfig;
 }
 
 /**
@@ -75,6 +92,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       timeoutMs: e.KUBETRIAGE_AGENT_TIMEOUT_MS,
       callTimeoutMs: e.KUBETRIAGE_LLM_CALL_TIMEOUT_MS,
       maxTokensPerCall: e.KUBETRIAGE_LLM_MAX_TOKENS_PER_CALL,
+    },
+    triage: {
+      threshold: e.KUBETRIAGE_RULE_THRESHOLD,
+      collectTimeoutMs: e.KUBETRIAGE_COLLECT_TIMEOUT_MS,
+      simulateLlmOutage: e.KUBETRIAGE_SIMULATE_LLM_OUTAGE,
     },
   };
 }
