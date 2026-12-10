@@ -286,20 +286,60 @@ export type VerifiedFinding = z.infer<typeof VerifiedFindingSchema>;
 export const TriagePathSchema = z.enum(["rules", "llm", "fallback"]);
 export type TriagePath = z.infer<typeof TriagePathSchema>;
 
+/** What the verifier removed (FR-7, SOW §8 "the report notes the removal"). */
+export const DroppedClaimSchema = z.strictObject({
+  /** claim: a claim with no valid citation; finding: a finding left with no cited claim; citation: an unknown id removed from a kept claim. */
+  kind: z.enum(["claim", "finding", "citation"]),
+  /** Root cause of the finding it belonged to. */
+  rootCause: z.string(),
+  text: z.string(),
+  reason: z.string(),
+});
+export type DroppedClaim = z.infer<typeof DroppedClaimSchema>;
+
+/** A finding whose confidence the verifier lowered because some of its claims were dropped. */
+export const DowngradeSchema = z.strictObject({
+  rootCause: z.string(),
+  from: z.number().min(0).max(1),
+  to: z.number().min(0).max(1),
+  reason: z.string(),
+});
+export type Downgrade = z.infer<typeof DowngradeSchema>;
+
+export const ReportFlagSchema = z.enum(["llm_unavailable", "budget_exhausted", "ambiguous"]);
+export type ReportFlag = z.infer<typeof ReportFlagSchema>;
+
 export const ReportSchema = z.strictObject({
   schemaVersion: z.literal(1),
   traceId: z.string(),
   target: TriageTargetSchema,
   generatedAt: z.string(),
   path: TriagePathSchema,
+  /** The rule engine's confidence threshold for this run. */
+  threshold: z.number().min(0).max(1),
   finding: VerifiedFindingSchema.nullable(),
   alternatives: z.array(VerifiedFindingSchema).max(2),
-  droppedClaims: z.array(z.strictObject({ text: z.string(), reason: z.string() })),
-  flags: z.array(z.enum(["llm_unavailable", "budget_exhausted", "ambiguous"])),
+  droppedClaims: z.array(DroppedClaimSchema),
+  downgraded: z.array(DowngradeSchema),
+  flags: z.array(ReportFlagSchema),
   missingPermissions: z.array(z.strictObject({ verb: z.string(), resource: z.string(), namespace: z.string().optional() })),
   /** The evidence items cited by the finding and alternatives. */
   evidence: z.array(EvidenceItemSchema),
+  /** The LLM agent's run, when it was called. */
+  llm: z
+    .strictObject({
+      provider: z.string(),
+      model: z.string(),
+      steps: z.number().int().nonnegative(),
+      calls: z.number().int().nonnegative(),
+      outcome: z.enum(["ok", "fallback"]),
+      /** Fallback reason (timeout, llm_error, budget_exhausted, ...) and its message. */
+      reason: z.string().optional(),
+      message: z.string().optional(),
+    })
+    .nullable(),
   usage: z.strictObject({
+    /** All input tokens: uncached, cache reads and cache writes. */
     inputTokens: z.number().int().nonnegative(),
     outputTokens: z.number().int().nonnegative(),
     costUsd: z.number().nonnegative(),
