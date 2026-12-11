@@ -1,5 +1,8 @@
 {
   "rootCause": "dependency-dns-misconfig",
   "expectedPath": "llm",
-  "target": "deployment/orders-api"
+  "target": "deployment/orders-api",
+  "waitFor": {
+    "restarts": 2
+  }
 }

@@ -255,4 +255,15 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     app.log.error({ err }, "failed to start server");
     process.exit(1);
   });
+  // Kubernetes sends SIGTERM on rollout or eviction: stop accepting requests, let running
+  // triages finish (bounded by the collect and agent deadlines), then exit.
+  for (const signal of ["SIGTERM", "SIGINT"] as const) {
+    process.once(signal, () => {
+      app.log.info({ signal }, "shutting down");
+      void app
+        .close()
+        .then(() => app.triageIdle())
+        .finally(() => process.exit(0));
+    });
+  }
 }

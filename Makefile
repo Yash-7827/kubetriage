@@ -7,10 +7,12 @@ KUBECTL          := kubectl --context "$(KUBE_CONTEXT)" --request-timeout=20s
 EVAL_LABEL       := app.kubernetes.io/part-of=kubetriage-eval
 SCENARIO_DIRS    := $(sort $(dir $(wildcard eval/scenarios/*/manifest.yaml)))
 KIND_CLUSTER     := kubetriage
+EVAL_LLM         ?= real
+IMAGE            ?= kubetriage:dev
 
 .DEFAULT_GOAL := help
 
-.PHONY: help guard-context cluster-check scenarios scenarios-down fixtures eval agent-eval test lint build kind-up
+.PHONY: help guard-context cluster-check scenarios scenarios-down fixtures eval agent-eval test lint build kind-up image
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -54,8 +56,8 @@ fixtures: cluster-check ## Save a redacted evidence bundle per scenario to test/
 agent-eval: cluster-check ## Run the LLM agent on scenarios 11 and 12 (costs money; SCENARIOS="11 12")
 	KUBE_CONTEXT="$(KUBE_CONTEXT)" npx tsx eval/agent-run.ts $(SCENARIOS)
 
-eval: cluster-check ## Run triage on every scenario and write eval/results.md
-	npx tsx eval/run.ts
+eval: cluster-check ## Triage every deployed scenario, write eval/results.md (EVAL_LLM=real|mock|off, SCENARIOS="01 12")
+	KUBE_CONTEXT="$(KUBE_CONTEXT)" npx tsx eval/run.ts --llm "$(EVAL_LLM)" $(SCENARIOS)
 
 test: ## Run unit tests
 	npm test
@@ -65,6 +67,9 @@ lint: ## Run eslint
 
 build: ## Compile TypeScript to dist/
 	npm run build
+
+image: ## Build the container image (IMAGE=kubetriage:dev)
+	docker build -t "$(IMAGE)" .
 
 kind-up: ## CI only: create the kind cluster (requires KUBE_CONTEXT=kind-kubetriage)
 	@[ "$(KUBE_CONTEXT)" = "kind-$(KIND_CLUSTER)" ] || { \

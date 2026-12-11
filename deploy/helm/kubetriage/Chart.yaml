@@ -1,0 +1,6 @@
+apiVersion: v2
+name: kubetriage
+description: Read-only, evidence-cited incident triage for Kubernetes (HTTP API and Alertmanager webhook)
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

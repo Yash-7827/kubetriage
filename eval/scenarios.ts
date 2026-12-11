@@ -7,11 +7,30 @@ export const SCENARIOS_DIR = fileURLToPath(new URL("./scenarios/", import.meta.u
 export const EVAL_LABEL_KEY = "app.kubernetes.io/part-of";
 export const EVAL_LABEL_VALUE = "kubetriage-eval";
 
+/**
+ * The failure state to wait for before triage (eval/run.ts), checked on the evidence bundle.
+ * Every condition given must hold.
+ */
+export const WaitForSchema = z.strictObject({
+  /** Some container restarted at least this many times. */
+  restarts: z.number().int().positive().optional(),
+  /** Some container is waiting with one of these reasons. */
+  waitingReason: z.array(z.string().min(1)).min(1).optional(),
+  /** Events with this reason, counted with their repeat counts. */
+  event: z.strictObject({ reason: z.string().min(1), count: z.number().int().positive().optional() }).optional(),
+  /** Some pod is in this phase. */
+  podPhase: z.enum(["Pending", "Running", "Succeeded", "Failed", "Unknown"]).optional(),
+  /** At least this many Deployment revisions (ReplicaSets with a revision). */
+  revisions: z.number().int().positive().optional(),
+});
+export type WaitFor = z.infer<typeof WaitForSchema>;
+
 export const ExpectedSchema = z.strictObject({
   rootCause: z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, "kebab-case label"),
   expectedPath: z.enum(["rules", "llm"]),
   /** What to triage inside the scenario namespace: `deployment/<name>` (the failing workload). */
   target: z.string().regex(/^deployment\/[a-z0-9]([-a-z0-9]*[a-z0-9])?$/, "deployment/<name>"),
+  waitFor: WaitForSchema,
 });
 export type Expected = z.infer<typeof ExpectedSchema>;
 

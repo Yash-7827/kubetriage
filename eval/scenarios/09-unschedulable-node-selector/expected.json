@@ -1,5 +1,11 @@
 {
   "rootCause": "unschedulable",
   "expectedPath": "rules",
-  "target": "deployment/gpu-inference"
+  "target": "deployment/gpu-inference",
+  "waitFor": {
+    "podPhase": "Pending",
+    "event": {
+      "reason": "FailedScheduling"
+    }
+  }
 }

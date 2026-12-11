@@ -1,0 +1,20 @@
+{
+  "rootCause": "dependency-dns-misconfig",
+  "summary": "orders-api exits because it cannot resolve its database host orders-database; the database Service in this namespace is named orders-db.",
+  "confidence": 0.85,
+  "suggestedFix": "kubectl -n kt-11-dependency-dns set env deployment/orders-api DB_HOST=orders-db",
+  "claims": [
+    { "text": "The app connects to its database at orders-database:5432.", "cite": [{ "kind": "container", "contains": "orders-database" }, { "kind": "log", "contains": "orders-database" }] },
+    { "text": "The previous run failed the database connection and exited during start-up.", "cite": [{ "kind": "log", "contains": "database connection failed" }] },
+    { "text": "The container keeps restarting with a non-zero exit.", "cite": [{ "kind": "container", "contains": "\"exitCode\":1" }] }
+  ],
+  "alternatives": [
+    {
+      "rootCause": "dependency-unavailable",
+      "summary": "The database may resolve but be down or refuse connections.",
+      "confidence": 0.3,
+      "suggestedFix": "kubectl -n kt-11-dependency-dns get endpoints",
+      "claims": [{ "text": "The connection attempt failed before the app started.", "cite": [{ "kind": "log", "contains": "database connection failed" }] }]
+    }
+  ]
+}
