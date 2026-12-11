@@ -157,3 +157,4 @@ vite.config.ts.timestamp-*
 .nx/migrate-runs
 eval/agent-results.json
 eval/out/
+.DS_Store

@@ -23,12 +23,12 @@ export const marker = (kind: RedactionKind): string => `[REDACTED:${kind}]`;
 
 /**
  * Key names whose values are secrets, in `KEY=value`, `key: value`, `"key": "value"`, `--flag value`
- * and env vars. `pass` only as a whole word part (`DB_PASS`, not "passed"/"bypass"); `key` only as a
+ * and env vars. `pass` and `pw` only as whole word parts (`DB_PASS`, `DB_PW`, not "passed"/"bypass"/"pwm"); `key` only as a
  * suffix after a separator (`SIGNING_KEY`, `tls.key`, not `secretKeyRef` or a field called `key`).
  * Bare `auth` is excluded ("author").
  */
 export const SECRET_KEY_RE =
-  /(?:password|passwd|passphrase|(?<![A-Za-z])pass(?![A-Za-z])|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|credentials?|authorization|auth[_-]?token|session[_-]?id|cookie|[_.-]key(?![A-Za-z]))/i;
+  /(?:password|passwd|passphrase|(?<![A-Za-z])pass(?![A-Za-z])|(?<![A-Za-z])pw(?![A-Za-z])|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|credentials?|authorization|auth[_-]?token|session[_-]?id|cookie|[_.-]key(?![A-Za-z]))/i;
 
 /** A command-line flag naming a secret whose value is the next argument (`--password`, `-token`). */
 export function isSecretFlag(arg: string): boolean {
@@ -54,8 +54,8 @@ const PATTERNS: Pattern[] = [
   },
   {
     kind: "vendor-token",
-    // GitHub, Slack, Stripe, Anthropic/OpenAI-style, Google API keys.
-    re: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|xox[abprs]-[A-Za-z0-9-]{10,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|sk-(?:ant-)?[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{35})/g,
+    // GitHub, GitLab, Docker Hub, Hugging Face, npm, Slack, Stripe, Anthropic/OpenAI-style, Google API keys.
+    re: /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|glpat-[A-Za-z0-9_-]{20,}|dckr_pat_[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{30,}|npm_[A-Za-z0-9]{36}|xox[abprse]-[A-Za-z0-9-]{10,}|[sr]k_(?:live|test)_[A-Za-z0-9]{16,}|sk-(?:ant-)?[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{35})/g,
     replace: () => marker("vendor-token"),
   },
   {
@@ -71,8 +71,9 @@ const PATTERNS: Pattern[] = [
   },
   {
     kind: "url-password",
-    // scheme://user:password@host and scheme://:password@host -> keep user and host.
-    re: /\b([a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:)([^\s@/]+)(@)/gi,
+    // scheme://user:password@host and scheme://:password@host -> keep user and host. The password
+    // runs to the last `@` before the path, so an unescaped `@` inside it is covered too.
+    re: /\b([a-z][a-z0-9+.-]*:\/\/[^\s:/@]*:)([^\s/]+)(@)/gi,
     replace: (_m, pre = "", pw = "", at = "") => (pw.startsWith("[REDACTED") ? `${pre}${pw}${at}` : `${pre}${marker("url-password")}${at}`),
   },
   {
@@ -100,6 +101,13 @@ const PATTERNS: Pattern[] = [
       if (value.startsWith("[REDACTED") || /(?:file|path|dir)$/i.test(flag)) return m;
       return `${lead}${flag}${sp}${marker("env-secret")}`;
     },
+  },
+  {
+    kind: "env-secret",
+    // MySQL/MariaDB clients take the password attached to the flag: `mysql -uroot -phunter2`.
+    // Looks at most 20 words past the command, so a long line costs linear time.
+    re: /(\b(?:mysql|mysqldump|mysqladmin|mariadb|mariadb-dump)\b(?:[ \t]+[^\s]+){0,20}?[ \t]+-p)([^\s-][^\s]*)/g,
+    replace: (m, pre = "", value = "") => (value.startsWith("[REDACTED") ? m : `${pre}${marker("env-secret")}`),
   },
 ];
 
@@ -136,6 +144,9 @@ export function looksRandom(token: string): boolean {
   const bare = token.replace(/=+$/, "");
   if (/^[0-9a-f]{32,}$/i.test(bare)) return shannonEntropy(bare) >= 3;
   const classes = [/[a-z]/, /[A-Z]/, /[0-9]/].filter((re) => re.test(bare)).length;
+  // Single-case alphanumeric keys (many vendors issue 32+ lowercase letters and digits). Kubernetes
+  // names that long always contain separators, which this requires to be absent.
+  if (classes === 2 && /^(?:[a-z0-9]{32,}|[A-Z0-9]{32,})$/.test(bare) && /[0-9]/.test(bare)) return shannonEntropy(bare) >= 4;
   if (classes < 3) return false;
   return shannonEntropy(bare) >= Math.min(4, Math.log2(bare.length) - 0.5);
 }

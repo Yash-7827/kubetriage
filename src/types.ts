@@ -280,7 +280,11 @@ export const FindingSchema = z.strictObject({
 });
 export type Finding = z.infer<typeof FindingSchema>;
 
-export const VerifiedFindingSchema = FindingSchema.extend({ claims: z.array(CitedClaimSchema).min(1) });
+export const VerifiedFindingSchema = FindingSchema.extend({
+  claims: z.array(CitedClaimSchema).min(1),
+  /** Set by the verifier when the suggested fix should not be run as-is (destructive, chained, not kubectl). */
+  fixWarning: z.string().optional(),
+});
 export type VerifiedFinding = z.infer<typeof VerifiedFindingSchema>;
 
 export const TriagePathSchema = z.enum(["rules", "llm", "fallback"]);

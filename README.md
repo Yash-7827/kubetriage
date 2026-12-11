@@ -76,19 +76,23 @@ never read or changed.
 make image                          # docker build -t kubetriage:dev . (multi-stage, runs as uid 1000)
 kubectl --context docker-desktop create namespace kubetriage
 kubectl --context docker-desktop -n kubetriage create secret generic kubetriage-llm --from-literal=api-key="$ANTHROPIC_API_KEY"
+TOKEN=$(openssl rand -hex 24)
+kubectl --context docker-desktop -n kubetriage create secret generic kubetriage-api --from-literal=token="$TOKEN"
 helm install kubetriage deploy/helm/kubetriage --kube-context docker-desktop -n kubetriage \
   --set image.tag=dev \
   --set 'secretEnv[0].name=ANTHROPIC_API_KEY,secretEnv[0].secretName=kubetriage-llm,secretEnv[0].key=api-key' \
+  --set 'secretEnv[1].name=KUBETRIAGE_API_TOKEN,secretEnv[1].secretName=kubetriage-api,secretEnv[1].key=token' \
   --set 'rbac.configMapReaderNamespaces={kt-12-probe-config-mixed}'
 kubectl --context docker-desktop -n kubetriage port-forward svc/kubetriage 8080:8080 &
-curl -s -XPOST localhost:8080/triage -H 'content-type: application/json' \
+curl -s -XPOST localhost:8080/triage -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
   -d '{"target":"kt-01-oom-killed/deployment/report-worker","format":"markdown"}'
 ```
 
 The chart's RBAC is the same read-only set as [`deploy/rbac.yaml`](deploy/rbac.yaml)
 (`test/helm.test.ts` checks it). ConfigMaps are readable only in the namespaces listed in
 `rbac.configMapReaderNamespaces`. The chart never stores secret values: `secretEnv` points at
-Secrets you create. Set `KUBETRIAGE_API_TOKEN` the same way to require a bearer token.
+Secrets you create. It refuses to install without a `KUBETRIAGE_API_TOKEN` entry unless
+`auth.allowUnauthenticated=true`; `networkPolicy.enabled=true` limits who can reach the API.
 
 ## Results
 
@@ -216,25 +220,31 @@ by kept / total claims; a finding with no cited claim is dropped. The report lis
 (token or cost cap hit) and `ambiguous` (no finding, a finding below the threshold, or a tie).
 Missing RBAC permissions are listed by verb and resource.
 
-**HTTP server** (`npm run dev:server`, or `node dist/server.js`; port `$PORT`, default 8080):
+**HTTP server** (`KUBETRIAGE_API_TOKEN=… npm run dev:server`, or `node dist/server.js`; port `$PORT`, default 8080):
 
 | Route | Body / query | Response |
 |---|---|---|
-| `POST /triage` | `{"target": "<ns>/<pod>" \| "<ns>/deployment/<name>", "format"?: "json" \| "markdown", "simulateLlmOutage"?: true}` | The report (200), 400 bad input, 409 target already running, 429 busy |
+| `POST /triage` | `{"target": "<ns>/<pod>" \| "<ns>/deployment/<name>", "format"?: "json" \| "markdown", "simulateLlmOutage"?: true}` | The report (200), 400 bad input, 401 no token, 403 namespace not allowed, 409 target already running, 429 busy or hourly cap reached |
 | `POST /webhook/alertmanager` | Alertmanager webhook (version 4) | 202 at once with `accepted` (target, traceId) and `skipped`; each firing alert with a `namespace` and a `pod` (or `deployment`) label is triaged in the background, at most 10 per call |
 | `GET /reports/:traceId` | `?format=json\|markdown` | One of the last 100 reports |
 | `GET /healthz` | | `{"status":"ok"}` |
 
-At most 4 triages run at once (`/triage` and webhook together), and one target is never triaged
-twice at the same time. Reports contain redacted logs and events and an escalation costs money, so
-set `KUBETRIAGE_API_TOKEN` to require `Authorization: Bearer <token>` on every route but `/healthz`.
+Reports contain redacted logs and events and an escalation costs money, so the server fails
+closed: it refuses to start without `KUBETRIAGE_API_TOKEN` (required as `Authorization: Bearer
+<token>` on every route but `/healthz`) unless `KUBETRIAGE_ALLOW_UNAUTHENTICATED=true`. At most 4
+triages run at once (`/triage` and webhook together), one target is never triaged twice at the
+same time, and at most `KUBETRIAGE_MAX_TRIAGES_PER_HOUR` start per rolling hour, which caps LLM
+spend at that many times `KUBETRIAGE_AGENT_MAX_COST_USD`.
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `KUBETRIAGE_RULE_THRESHOLD` | `0.8` | Rule-engine confidence threshold |
 | `KUBETRIAGE_COLLECT_TIMEOUT_MS` | `15000` | Evidence collection deadline |
 | `KUBETRIAGE_SIMULATE_LLM_OUTAGE` | unset | `1` or `true`: same as `--simulate-llm-outage`, for the CLI and the server |
-| `KUBETRIAGE_API_TOKEN` | unset | Bearer token the server requires |
+| `KUBETRIAGE_API_TOKEN` | unset | Bearer token the server requires; without it the server does not start |
+| `KUBETRIAGE_ALLOW_UNAUTHENTICATED` | unset | `true`: start without a token (local demos only) |
+| `KUBETRIAGE_NAMESPACES` | unset (all) | Comma-separated namespaces the server may triage; others get 403 |
+| `KUBETRIAGE_MAX_TRIAGES_PER_HOUR` | `60` | Triages started per rolling hour (`/triage` and webhook) |
 
 Every run logs one `triage complete` JSON line with `traceId`, `path`, `rootCause`, `confidence`,
 `flags`, `tokens`, `costUsd`, `uncitedClaims` and `durationMs`.

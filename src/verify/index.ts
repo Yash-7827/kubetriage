@@ -8,6 +8,7 @@
  * - A finding left with no cited claim is dropped.
  * Everything removed is recorded, so the report can say what was removed and why (SOW §8).
  */
+import { fixWarning } from "./fix-guard.js";
 import { VerifiedFindingSchema, type CitedClaim, type Downgrade, type DroppedClaim, type Finding, type VerifiedFinding } from "../types.js";
 
 export type { Downgrade, DroppedClaim } from "../types.js";
@@ -75,7 +76,11 @@ export function verifyFinding(finding: Finding, known: KnownIds): VerifyResult {
 
   const out: VerifiedFinding = { rootCause, summary: finding.summary, confidence, claims };
   const fix = finding.suggestedFix?.trim();
-  if (fix) out.suggestedFix = fix;
+  if (fix) {
+    out.suggestedFix = fix;
+    const warning = fixWarning(fix);
+    if (warning) out.fixWarning = warning;
+  }
   return { finding: VerifiedFindingSchema.parse(out), dropped, downgrade };
 }
 

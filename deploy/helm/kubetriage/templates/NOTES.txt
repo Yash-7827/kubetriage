@@ -1,11 +1,16 @@
 kubetriage is running (read-only) as ServiceAccount {{ include "kubetriage.serviceAccountName" . }}.
 
   kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kubetriage.fullname" . }} 8080:{{ .Values.service.port }}
-  curl -s -XPOST localhost:8080/triage -H 'content-type: application/json' -d '{"target":"<ns>/deployment/<name>","format":"markdown"}'
+  curl -s -XPOST localhost:8080/triage -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"target":"<ns>/deployment/<name>","format":"markdown"}'
 
 Alertmanager webhook: http://{{ include "kubetriage.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/webhook/alertmanager
-{{- if not .Values.secretEnv }}
+{{- if .Values.auth.allowUnauthenticated }}
 
-No secretEnv is set: the LLM has no credentials (ambiguous cases get the rules-only report) and
-the API has no token. Set secretEnv for ANTHROPIC_API_KEY and KUBETRIAGE_API_TOKEN.
+WARNING: auth.allowUnauthenticated=true. Anyone who can reach the Service can read redacted logs
+and events of every namespace kubetriage can read, and spend LLM budget. Use only for local demos.
+{{- end }}
+{{- if not .Values.networkPolicy.enabled }}
+
+No NetworkPolicy: every pod in the cluster can reach the API (the bearer token still applies).
+Set networkPolicy.enabled=true to restrict it.
 {{- end }}

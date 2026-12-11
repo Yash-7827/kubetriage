@@ -47,8 +47,11 @@ scenarios: cluster-check ## Deploy every eval scenario (namespaces kt-*)
 	done
 	@echo "Scenarios deployed. Watch: kubectl --context $(KUBE_CONTEXT) get pods -A -l $(EVAL_LABEL) -w"
 
-scenarios-down: guard-context ## Delete only namespaces labelled $(EVAL_LABEL)
-	$(KUBECTL) delete namespace -l $(EVAL_LABEL) --ignore-not-found
+scenarios-down: guard-context ## Delete only kt-* namespaces labelled $(EVAL_LABEL)
+	@ns=$$($(KUBECTL) get namespace -l $(EVAL_LABEL) -o name | grep '^namespace/kt-' || true); \
+	other=$$($(KUBECTL) get namespace -l $(EVAL_LABEL) -o name | grep -v '^namespace/kt-' || true); \
+	if [ -n "$$other" ]; then echo "not deleting (labelled but not kt-*):" $$other >&2; fi; \
+	if [ -n "$$ns" ]; then $(KUBECTL) delete $$ns --ignore-not-found; else echo "no scenario namespaces"; fi
 
 fixtures: cluster-check ## Save a redacted evidence bundle per scenario to test/fixtures/scenarios/
 	KUBE_CONTEXT="$(KUBE_CONTEXT)" npx tsx eval/capture-fixtures.ts

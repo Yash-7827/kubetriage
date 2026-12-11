@@ -1,6 +1,6 @@
 import { pino } from "pino";
 import { describe, expect, it } from "vitest";
-import { MIN_CALL_TOKENS, nextCallTokens, runAgent, type AgentDeps } from "../../src/agent/index.js";
+import { MAX_TOOL_CALLS_PER_STEP, MIN_CALL_TOKENS, nextCallTokens, runAgent, type AgentDeps } from "../../src/agent/index.js";
 import { DEFAULT_MODEL, loadConfig, type AgentConfig } from "../../src/config.js";
 import { priceFor } from "../../src/llm/pricing.js";
 import { LlmError, type ToolResultBlock } from "../../src/llm/types.js";
@@ -168,6 +168,30 @@ describe("agent: tools", () => {
       "not found",
       expect.stringMatching(/permission denied/),
     ]);
+  });
+});
+
+describe("agent: tool limits (security review)", () => {
+  it(`runs at most ${MAX_TOOL_CALLS_PER_STEP} read tool calls per model response`, async () => {
+    const many = Array.from({ length: MAX_TOOL_CALLS_PER_STEP + 2 }, () => toolUse("get_events", { kind: "Pod", name: POD }));
+    const s = setup([calls(...many), calls(toolUse("submit_finding", finding()))]);
+    const out = await runAgent({ bundle: s.bundle, hints: s.hints }, s.deps, CFG);
+    expect(out.status).toBe("ok");
+    const r = toolResults(s.provider, 1);
+    expect(r).toHaveLength(MAX_TOOL_CALLS_PER_STEP + 2);
+    expect(r.filter((x) => x.is_error)).toHaveLength(2);
+    expect(asText(r.at(-1)!.content)).toMatch(/at most 5 tool calls per step/);
+    expect(s.cluster.calls.filter((c) => c.method === "listEvents").length).toBeLessThanOrEqual(MAX_TOOL_CALLS_PER_STEP);
+  });
+
+  it("redacts cluster text quoted in a tool error before the model sees it", async () => {
+    const s = setup([calls(toolUse("get_node_conditions", { node: "docker-desktop" })), calls(toolUse("submit_finding", finding()))], (c) =>
+      Object.assign(c, { getNode: () => Promise.reject(new Error("upstream proxy said DB_PASSWORD=hunter2\nsecond line")) }),
+    );
+    await runAgent({ bundle: s.bundle, hints: s.hints }, s.deps, CFG);
+    const msg = asText(toolResults(s.provider, 1)[0]!.content);
+    expect(msg).toMatch(/cluster read failed/);
+    expect(msg).not.toContain("hunter2");
   });
 });
 
