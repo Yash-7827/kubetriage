@@ -1,5 +1,8 @@
 {
   "rootCause": "liveness-restart",
   "expectedPath": "rules",
-  "target": "deployment/search-indexer"
+  "target": "deployment/search-indexer",
+  "waitFor": {
+    "restarts": 1
+  }
 }

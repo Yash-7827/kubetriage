@@ -1,0 +1,20 @@
+{
+  "rootCause": "config-error-causes-probe-failure",
+  "summary": "ConfigMap gateway-nginx makes nginx listen on 8081, but the readiness and liveness probes check port 80, so the pod never becomes ready and is restarted.",
+  "confidence": 0.88,
+  "suggestedFix": "kubectl -n kt-12-probe-config-mixed edit configmap gateway-nginx  # set 'listen 80;' then: kubectl -n kt-12-probe-config-mixed rollout restart deployment/gateway",
+  "claims": [
+    { "text": "ConfigMap gateway-nginx configures nginx to listen on 8081.", "cite": [{ "kind": "configmap", "contains": "listen 8081" }] },
+    { "text": "Both probes target port 80.", "cite": [{ "kind": "container", "contains": ":80/" }] },
+    { "text": "The kubelet reports the probes failing.", "cite": [{ "kind": "event", "contains": "probe failed" }] }
+  ],
+  "alternatives": [
+    {
+      "rootCause": "liveness-restart",
+      "summary": "The liveness probe restarts the container.",
+      "confidence": 0.4,
+      "suggestedFix": "kubectl -n kt-12-probe-config-mixed describe pod -l app=gateway",
+      "claims": [{ "text": "The kubelet restarts nginx after failed liveness probes.", "cite": [{ "kind": "event", "contains": "liveness" }] }]
+    }
+  ]
+}

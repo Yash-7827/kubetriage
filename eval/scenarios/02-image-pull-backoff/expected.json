@@ -1,5 +1,11 @@
 {
   "rootCause": "image-pull-backoff",
   "expectedPath": "rules",
-  "target": "deployment/web"
+  "target": "deployment/web",
+  "waitFor": {
+    "waitingReason": [
+      "ImagePullBackOff",
+      "ErrImagePull"
+    ]
+  }
 }

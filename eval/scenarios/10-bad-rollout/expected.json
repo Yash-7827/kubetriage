@@ -1,5 +1,9 @@
 {
   "rootCause": "bad-rollout",
   "expectedPath": "rules",
-  "target": "deployment/checkout"
+  "target": "deployment/checkout",
+  "waitFor": {
+    "revisions": 2,
+    "restarts": 2
+  }
 }

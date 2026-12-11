@@ -1,5 +1,8 @@
 {
   "rootCause": "crashloop-exit",
   "expectedPath": "rules",
-  "target": "deployment/billing-api"
+  "target": "deployment/billing-api",
+  "waitFor": {
+    "restarts": 2
+  }
 }

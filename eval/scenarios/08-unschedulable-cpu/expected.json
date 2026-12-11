@@ -1,5 +1,11 @@
 {
   "rootCause": "unschedulable",
   "expectedPath": "rules",
-  "target": "deployment/ml-batch"
+  "target": "deployment/ml-batch",
+  "waitFor": {
+    "podPhase": "Pending",
+    "event": {
+      "reason": "FailedScheduling"
+    }
+  }
 }

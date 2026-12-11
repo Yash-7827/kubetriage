@@ -1,5 +1,8 @@
 {
   "rootCause": "config-error-causes-probe-failure",
   "expectedPath": "llm",
-  "target": "deployment/gateway"
+  "target": "deployment/gateway",
+  "waitFor": {
+    "restarts": 1
+  }
 }

@@ -1,5 +1,10 @@
 {
   "rootCause": "missing-configmap-key",
   "expectedPath": "rules",
-  "target": "deployment/catalog"
+  "target": "deployment/catalog",
+  "waitFor": {
+    "waitingReason": [
+      "CreateContainerConfigError"
+    ]
+  }
 }

@@ -1,5 +1,12 @@
 {
   "rootCause": "readiness-failing",
   "expectedPath": "rules",
-  "target": "deployment/frontend"
+  "target": "deployment/frontend",
+  "waitFor": {
+    "podPhase": "Running",
+    "event": {
+      "reason": "Unhealthy",
+      "count": 3
+    }
+  }
 }

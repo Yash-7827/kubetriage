@@ -1,5 +1,10 @@
 {
   "rootCause": "missing-secret",
   "expectedPath": "rules",
-  "target": "deployment/orders-api"
+  "target": "deployment/orders-api",
+  "waitFor": {
+    "waitingReason": [
+      "CreateContainerConfigError"
+    ]
+  }
 }

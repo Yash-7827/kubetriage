@@ -1,5 +1,8 @@
 {
   "rootCause": "oom-killed",
   "expectedPath": "rules",
-  "target": "deployment/report-worker"
+  "target": "deployment/report-worker",
+  "waitFor": {
+    "restarts": 2
+  }
 }
