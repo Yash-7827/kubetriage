@@ -137,11 +137,15 @@ function configError(kind: "secret" | "configmap-key" | "configmap" | "secret-ke
 
 // ---- 06 / 07 / 12 probes ---------------------------------------------------------------------------------------
 
-function readiness(variant: "wrong-port" | "starting"): () => FakeCluster {
+/**
+ * `threshold`: scenario 06 as triaged on kind: 14 s after start, failureThreshold (3) failures
+ * recorded, so the kubelet has already marked the pod unready.
+ */
+function readiness(variant: "wrong-port" | "starting" | "threshold"): () => FakeCluster {
   return () => {
     const c = new FakeCluster();
-    const probePort = variant === "wrong-port" ? 8080 : 80;
-    const startedAt = variant === "starting" ? new Date(COLLECTED_AT.getTime() - 8_000) : at(10);
+    const probePort = variant === "starting" ? 80 : 8080;
+    const startedAt = { "wrong-port": at(10), starting: new Date(COLLECTED_AT.getTime() - 8_000), threshold: new Date(COLLECTED_AT.getTime() - 14_000) }[variant];
     const p = workload(
       c,
       "frontend",
@@ -154,11 +158,11 @@ function readiness(variant: "wrong-port" | "starting"): () => FakeCluster {
         containerStatuses: [status("nginx", "nginx:1.27.3-alpine", { started: true, state: { running: { startedAt } } })],
       },
     );
-    const count = variant === "starting" ? 1 : 340;
+    const count = { "wrong-port": 340, starting: 1, threshold: 3 }[variant];
     c.events.push(
       event("Pod", p, "Unhealthy", `Readiness probe failed: Get "http://10.1.0.12:${probePort}/": dial tcp 10.1.0.12:${probePort}: connect: connection refused`, {
         count,
-        at: variant === "starting" ? 3595 : 3000,
+        at: { "wrong-port": 3000, starting: 3595, threshold: 3598 }[variant],
       }),
     );
     c.logs.set(`${p}/nginx:current`, "/docker-entrypoint.sh: Configuration complete; ready for start up\n");
@@ -282,9 +286,21 @@ function unschedulable(variant: "cpu" | "node-selector" | "container-creating"):
 
 // ---- 03 / 11 crashloop-exit ---------------------------------------------------------------------------------
 
-function crashloop(previousLog: string, lastState: { reason: string; exitCode: number } = { reason: "Error", exitCode: 1 }): () => FakeCluster {
+/**
+ * `between-restarts`: the kubelet reports `terminated` (not yet `waiting: CrashLoopBackOff`) from
+ * the moment the container exits until the back-off starts; on kind, scenario 03 is triaged here.
+ * `first-run`: the same exit before any restart.
+ */
+function crashloop(
+  previousLog: string,
+  lastState: { reason: string; exitCode: number } = { reason: "Error", exitCode: 1 },
+  moment: "backoff" | "between-restarts" | "first-run" = "backoff",
+): () => FakeCluster {
   return () => {
     const c = new FakeCluster();
+    const exited = { terminated: { ...lastState, startedAt: at(3590), finishedAt: at(3591) } };
+    const state =
+      moment === "backoff" ? { waiting: { reason: "CrashLoopBackOff", message: "back-off 5m0s restarting failed container=api" } } : exited;
     const p = workload(
       c,
       "billing-api",
@@ -296,15 +312,17 @@ function crashloop(previousLog: string, lastState: { reason: string; exitCode: n
         conditions: [{ type: "Ready", status: "False" }],
         containerStatuses: [
           status("api", "busybox:1.36.1", {
-            restartCount: 7,
-            state: { waiting: { reason: "CrashLoopBackOff", message: "back-off 5m0s restarting failed container=api" } },
-            lastState: { terminated: { ...lastState, startedAt: at(3300), finishedAt: at(3301) } },
+            restartCount: { backoff: 7, "between-restarts": 2, "first-run": 0 }[moment],
+            state,
+            ...(moment === "first-run" ? {} : { lastState: { terminated: { ...lastState, startedAt: at(3300), finishedAt: at(3301) } } }),
           }),
         ],
       },
     );
-    c.events.push(backOff(p, "api", 30));
-    c.logs.set(`${p}/api:previous`, previousLog);
+    if (moment !== "first-run") c.events.push(backOff(p, "api", moment === "backoff" ? 30 : 2));
+    if (moment === "first-run") c.logs.set(`${p}/api:current`, previousLog);
+    else c.logs.set(`${p}/api:previous`, previousLog);
+    if (moment === "between-restarts") c.logs.set(`${p}/api:current`, previousLog);
     return c;
   };
 }
@@ -412,6 +430,7 @@ export const CASES: FixtureCase[] = [
   { file: "missing-configmap-key.configmap", description: "the whole ConfigMap is missing", target: podTarget("catalog-6c8f7b9d4-abcde"), cluster: configError("configmap") },
 
   { file: "readiness-failing", description: "scenario 06: readiness probe on 8080, container serves 80", target: podTarget("frontend-8a7b6c5d4-f9g8h"), cluster: readiness("wrong-port") },
+  { file: "readiness-failing.threshold", description: "scenario 06 as seen on kind: 14 s after start, 3 failures (= failureThreshold)", target: podTarget("frontend-8a7b6c5d4-f9g8h"), cluster: readiness("threshold") },
   { file: "readiness-failing.starting", description: "near miss: container started 8 s ago, one probe failure", target: podTarget("frontend-8a7b6c5d4-f9g8h"), cluster: readiness("starting") },
   { file: "liveness-restart", description: "scenario 07: liveness kills an app that needs 60 s to start", target: podTarget("search-indexer-9b8c7d6e5-p0o9i"), cluster: liveness },
   { file: "probe-config-mixed", description: "scenario 12 (LLM path): probes fail because the ConfigMap makes nginx listen on 8081", target: podTarget("gateway-4d5e6f7a8-z1x2c"), cluster: probeConfigMixed },
@@ -433,6 +452,18 @@ export const CASES: FixtureCase[] = [
     cluster: crashloop(
       "orders-api starting; connecting to database orders-database:5432\nerror: database connection failed: wget: bad address 'orders-database:5432'\nfatal: could not initialise connection pool, exiting\n",
     ),
+  },
+  {
+    file: "crashloop-exit.between-restarts",
+    description: "scenario 03 as seen on kind: state terminated (exit 1) between restarts, before the back-off",
+    target: podTarget("billing-api-2b3c4d5e6-m5n6b"),
+    cluster: crashloop("billing-api v2.3.1 starting\nFATAL: required env var DATABASE_URL is not set\n", undefined, "between-restarts"),
+  },
+  {
+    file: "crashloop-exit.first-run",
+    description: "near miss: exited once, never restarted (not a loop yet)",
+    target: podTarget("billing-api-2b3c4d5e6-m5n6b"),
+    cluster: crashloop("billing-api v2.3.1 starting\nFATAL: required env var DATABASE_URL is not set\n", undefined, "first-run"),
   },
   { file: "crashloop-exit.oom", description: "near miss: the crash loop is OOM kills", target: podTarget("billing-api-2b3c4d5e6-m5n6b"), cluster: crashloop("starting\n", { reason: "OOMKilled", exitCode: 137 }) },
 

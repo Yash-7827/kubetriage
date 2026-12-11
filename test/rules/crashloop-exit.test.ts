@@ -14,6 +14,19 @@ describe("rule: crashloop-exit", () => {
     );
   });
 
+  it("matches between restarts, while the kubelet still reports the exit as terminated (scenario 03 on kind)", () => {
+    const r = run(crashloopExit, "crashloop-exit.between-restarts");
+    expect(r?.finding.confidence).toBe(0.85);
+    expect(r?.finding.summary).toMatch(/exit code 1/);
+    expect(r?.finding.summary).toContain("DATABASE_URL");
+    expect(r?.finding.claims[0]?.text).toMatch(/exited with code 1/);
+    expect(cited(r)).toContain("ev:container:billing-api-2b3c4d5e6-m5n6b/api");
+  });
+
+  it("does not call a single exit a loop", () => {
+    expect(run(crashloopExit, "crashloop-exit.first-run")).toBeNull();
+  });
+
   it("drops to 0.5 when the log points at a dependency outside the pod (scenario 11)", () => {
     const r = run(crashloopExit, "crashloop-exit.dependency");
     expect(r?.finding.confidence).toBe(0.5);

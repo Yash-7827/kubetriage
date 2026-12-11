@@ -13,6 +13,12 @@ describe("rule: readiness-failing", () => {
     expect(r?.finding.suggestedFix).toMatch(/readinessProbe/);
   });
 
+  it("matches once failureThreshold failures are recorded, even inside the grace period (scenario 06 on kind)", () => {
+    const r = run(readinessFailing, "readiness-failing.threshold");
+    expect(r?.finding.confidence).toBe(0.85);
+    expect(r?.finding.summary).toMatch(/8080/);
+  });
+
   it("ignores probe failures inside the start-up window", () => {
     expect(run(readinessFailing, "readiness-failing.starting")).toBeNull();
   });
