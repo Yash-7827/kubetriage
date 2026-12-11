@@ -1,0 +1,189 @@
+{
+  "schemaVersion": 1,
+  "target": {
+    "kind": "pod",
+    "namespace": "kt-test",
+    "name": "frontend-8a7b6c5d4-f9g8h"
+  },
+  "collectedAt": "2026-12-09T16:00:00.000Z",
+  "durationMs": 0,
+  "items": [
+    {
+      "id": "ev:pod:frontend-8a7b6c5d4-f9g8h",
+      "kind": "pod",
+      "summary": "Pod frontend-8a7b6c5d4-f9g8h is Running (node=docker-desktop)",
+      "data": {
+        "namespace": "kt-test",
+        "name": "frontend-8a7b6c5d4-f9g8h",
+        "phase": "Running",
+        "nodeName": "docker-desktop",
+        "createdAt": "2026-12-09T15:00:00.000Z",
+        "deletionRequested": false,
+        "owner": {
+          "kind": "ReplicaSet",
+          "name": "frontend-8a7b6c5d4"
+        },
+        "restartPolicy": "Always",
+        "nodeSelector": {},
+        "tolerations": [],
+        "conditions": [
+          {
+            "type": "Ready",
+            "status": "False",
+            "reason": "ContainersNotReady"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:container:frontend-8a7b6c5d4-f9g8h/nginx",
+      "kind": "container",
+      "summary": "Container nginx in frontend-8a7b6c5d4-f9g8h: running, ready=false, restarts=0",
+      "data": {
+        "pod": "frontend-8a7b6c5d4-f9g8h",
+        "name": "nginx",
+        "init": false,
+        "image": "nginx:1.27.3-alpine",
+        "ready": false,
+        "started": true,
+        "restartCount": 0,
+        "state": {
+          "kind": "running",
+          "startedAt": "2026-12-09T15:59:46.000Z"
+        },
+        "requests": {},
+        "limits": {},
+        "ports": [
+          80
+        ],
+        "readinessProbe": {
+          "handler": "httpGet :8080/",
+          "periodSeconds": 5,
+          "failureThreshold": 3
+        },
+        "command": [],
+        "env": [],
+        "envFrom": []
+      }
+    },
+    {
+      "id": "ev:log:frontend-8a7b6c5d4-f9g8h/nginx:current",
+      "kind": "log",
+      "summary": "Current log of frontend-8a7b6c5d4-f9g8h/nginx (1 lines)",
+      "data": {
+        "pod": "frontend-8a7b6c5d4-f9g8h",
+        "container": "nginx",
+        "previous": false,
+        "text": "/docker-entrypoint.sh: Configuration complete; ready for start up",
+        "lineCount": 1,
+        "truncated": false
+      }
+    },
+    {
+      "id": "ev:node:docker-desktop",
+      "kind": "node",
+      "summary": "Node docker-desktop: Ready, no pressure; allocatable cpu=8 memory=15Gi",
+      "data": {
+        "name": "docker-desktop",
+        "unschedulable": false,
+        "conditions": [
+          {
+            "type": "MemoryPressure",
+            "status": "False"
+          },
+          {
+            "type": "DiskPressure",
+            "status": "False"
+          },
+          {
+            "type": "Ready",
+            "status": "True",
+            "reason": "KubeletReady"
+          }
+        ],
+        "capacity": {
+          "cpu": "8",
+          "memory": "16Gi",
+          "pods": "110"
+        },
+        "allocatable": {
+          "cpu": "8",
+          "memory": "15Gi",
+          "pods": "110"
+        },
+        "taints": [],
+        "labels": {
+          "kubernetes.io/hostname": "docker-desktop"
+        }
+      }
+    },
+    {
+      "id": "ev:replicaset:frontend-8a7b6c5d4",
+      "kind": "replicaset",
+      "summary": "ReplicaSet frontend-8a7b6c5d4 revision 1: 0/1 ready, images nginx:1.27.3-alpine",
+      "data": {
+        "name": "frontend-8a7b6c5d4",
+        "revision": 1,
+        "owner": {
+          "kind": "Deployment",
+          "name": "frontend"
+        },
+        "createdAt": "2026-12-09T15:00:10.000Z",
+        "replicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "images": [
+          "nginx:1.27.3-alpine"
+        ]
+      }
+    },
+    {
+      "id": "ev:deployment:frontend",
+      "kind": "deployment",
+      "summary": "Deployment frontend: 0/1 ready, 1 updated, 1 unavailable; Available=False (MinimumReplicasUnavailable)",
+      "data": {
+        "name": "frontend",
+        "revision": 1,
+        "replicas": 1,
+        "updatedReplicas": 1,
+        "readyReplicas": 0,
+        "availableReplicas": 0,
+        "unavailableReplicas": 1,
+        "strategy": "RollingUpdate",
+        "images": [
+          "nginx:1.27.3-alpine"
+        ],
+        "conditions": [
+          {
+            "type": "Available",
+            "status": "False",
+            "reason": "MinimumReplicasUnavailable",
+            "message": "Deployment does not have minimum availability."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ev:event:1",
+      "kind": "event",
+      "summary": "Warning Unhealthy (x3) on Pod/frontend-8a7b6c5d4-f9g8h: Readiness probe failed: Get \"http://10.1.0.12:8080/\": dial tcp 10.1.0.12:8080: connect: connection refused",
+      "data": {
+        "type": "Warning",
+        "reason": "Unhealthy",
+        "message": "Readiness probe failed: Get \"http://10.1.0.12:8080/\": dial tcp 10.1.0.12:8080: connect: connection refused",
+        "count": 3,
+        "involvedObject": {
+          "kind": "Pod",
+          "name": "frontend-8a7b6c5d4-f9g8h"
+        },
+        "source": "kubelet",
+        "firstTimestamp": "2026-12-09T15:59:58.000Z",
+        "lastTimestamp": "2026-12-09T15:59:58.000Z"
+      }
+    }
+  ],
+  "redaction": {
+    "applied": true,
+    "counts": {}
+  }
+}

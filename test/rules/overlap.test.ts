@@ -20,6 +20,7 @@ const EXPECTED_WINNER: Record<string, string | null> = {
   "missing-configmap-key": "missing-configmap-key",
   "missing-configmap-key.configmap": "missing-configmap-key",
   "readiness-failing": "readiness-failing",
+  "readiness-failing.threshold": "readiness-failing",
   "readiness-failing.starting": null,
   "liveness-restart": "liveness-restart",
   "probe-config-mixed": null, // scenario 12: must reach the LLM
@@ -28,6 +29,8 @@ const EXPECTED_WINNER: Record<string, string | null> = {
   "unschedulable.container-creating": null,
   "crashloop-exit": "crashloop-exit",
   "crashloop-exit.dependency": null, // scenario 11: must reach the LLM
+  "crashloop-exit.between-restarts": "crashloop-exit",
+  "crashloop-exit.first-run": null,
   "crashloop-exit.oom": "oom-killed",
   "bad-rollout": "bad-rollout",
   "bad-rollout.rolling": null,

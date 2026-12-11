@@ -19,11 +19,14 @@ export const readinessFailing: Rule = {
       const failures = probeFailures(b, c, "Readiness");
       if (failures.length === 0 || livenessKills(b, c).length > 0) continue;
 
-      const window = (probe.initialDelaySeconds ?? 0) + (probe.periodSeconds ?? 10) * (probe.failureThreshold ?? 3) + GRACE_SECONDS;
-      const age = ageSeconds(b, c.data.state.startedAt);
-      if (age !== undefined && age < window) continue;
-
+      // Still starting? Not once failureThreshold failures are recorded: the kubelet has then marked
+      // the pod unready, whatever the age.
+      const threshold = probe.failureThreshold ?? 3;
       const count = failures.reduce((n, e) => n + e.data.count, 0);
+      const window = (probe.initialDelaySeconds ?? 0) + (probe.periodSeconds ?? 10) * threshold + GRACE_SECONDS;
+      const age = ageSeconds(b, c.data.state.startedAt);
+      if (age !== undefined && age < window && count < threshold) continue;
+
       const ports = c.data.ports.join(", ");
       const port = probePort(probe.handler);
       const claims = [

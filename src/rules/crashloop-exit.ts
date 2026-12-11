@@ -12,25 +12,38 @@ const ERROR_LINE = /error|fatal|panic|exception|traceback|failed/i;
 /**
  * crashloop-exit: the container keeps exiting non-zero. OOM kills (oom-killed) and liveness kills
  * (liveness-restart) are excluded. Confidence depends on what the last log says.
+ *
+ * A loop shows in two states: `waiting: CrashLoopBackOff` during the back-off, and `terminated`
+ * from the exit until the back-off starts (seconds, but that is when a fast alert or the eval
+ * looks). In the second, `state` is the latest exit and the current log is the crashed run.
  */
 export const crashloopExit: Rule = {
   name: "crashloop-exit",
   description: "Container exits non-zero repeatedly, with the cause taken from its log",
   evaluate(b) {
     for (const c of containers(b)) {
-      const last = c.data.lastState;
-      if (c.data.state.kind !== "waiting" || c.data.state.reason !== "CrashLoopBackOff") continue;
+      const state = c.data.state;
+      const backingOff = state.kind === "waiting" && state.reason === "CrashLoopBackOff";
+      const betweenRestarts = state.kind === "terminated" && c.data.restartCount > 0;
+      if (!backingOff && !betweenRestarts) continue;
+      const last = betweenRestarts ? state : c.data.lastState;
       if (last?.kind !== "terminated" || last.exitCode === 0 || last.reason === "OOMKilled") continue;
       if (livenessKills(b, c).length > 0) continue;
 
-      const l = log(b, c, true) ?? log(b, c, false);
+      const l = betweenRestarts ? (log(b, c, false) ?? log(b, c, true)) : (log(b, c, true) ?? log(b, c, false));
       const text = l?.data.text ?? "";
       const exit = last.exitCode ?? "unknown";
       const signal = last.exitCode !== undefined && last.exitCode > 128 ? ` (signal ${last.exitCode - 128})` : "";
       const backoff = podEvents(b, c.data.pod, "BackOff");
       const base = `Container ${c.data.name} in pod ${c.data.pod} keeps exiting with exit code ${exit}${signal} (restarted ${c.data.restartCount} times)`;
       const claims = [
-        claim(`Container ${c.data.name} is in CrashLoopBackOff; last exit code ${exit}, reason ${last.reason ?? "unknown"}.`, c.id, ...backoff.map((e) => e.id)),
+        claim(
+          backingOff
+            ? `Container ${c.data.name} is in CrashLoopBackOff; last exit code ${exit}, reason ${last.reason ?? "unknown"}.`
+            : `Container ${c.data.name} has exited with code ${exit}, reason ${last.reason ?? "unknown"}, after ${c.data.restartCount} restart(s).`,
+          c.id,
+          ...backoff.map((e) => e.id),
+        ),
       ];
 
       const dep = firstLine(text, DEPENDENCY);
