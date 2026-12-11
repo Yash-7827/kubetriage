@@ -2,9 +2,11 @@ import { EvidenceBundleSchema, type EvidenceBundle, type RedactedEvidenceBundle 
 import { isSecretFlag, marker, redactText, redactValueForKey, type RedactionResult } from "./text.js";
 
 /**
- * Fields of our own evidence schema that hold Kubernetes identifiers and timestamps, never
- * secrets. Skipped only on structured evidence fields; inside a free-form map (below) a key with
- * one of these names is cluster data and is redacted like any other.
+ * Fields of our own evidence schema that hold Kubernetes identifiers and timestamps. On structured
+ * evidence their key name does not mark them as secret (no whole-value redaction by key), but the
+ * value still gets the text patterns: some (event `type`, condition `status`) are free text set by
+ * whoever wrote the object, and the patterns leave real names and timestamps intact. Inside a
+ * free-form map (below) a key with one of these names is redacted like any other entry.
  */
 const IDENTIFIER_KEYS = new Set([
   "id",
@@ -54,7 +56,11 @@ function merge(into: Counts, from: RedactionResult["counts"]): void {
 
 function walk(value: unknown, key: string | undefined, counts: Counts, mode: Mode): unknown {
   if (typeof value === "string") {
-    if (mode === "structured" && key !== undefined && IDENTIFIER_KEYS.has(key)) return value;
+    if (mode === "structured" && key !== undefined && IDENTIFIER_KEYS.has(key)) {
+      const r = redactText(value);
+      merge(counts, r.counts);
+      return r.text;
+    }
     const r = key === undefined || mode === "quantities" ? redactText(value) : redactValueForKey(key, value);
     merge(counts, r.counts);
     return r.text;

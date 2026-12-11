@@ -1,18 +1,21 @@
 /**
  * Markdown report for humans (FR-8, FR-9). Text from the cluster and the LLM is untrusted: it is
- * kept on one line, HTML-escaped and table-escaped, and code spans/blocks use fences longer than
- * any backtick run inside them, so evidence cannot break the report's layout.
+ * kept on one line, HTML-escaped and table-escaped, with `[` and `]` escaped so it cannot form a
+ * link or an image (an image URL would be fetched by the viewer and could carry evidence out), and
+ * code spans/blocks use fences longer than any backtick run inside them, so evidence cannot break
+ * the report's layout.
  */
 import type { TriageTarget } from "../target.js";
 import type { Report, VerifiedFinding } from "../types.js";
 
-/** One line of plain text: no newlines, no raw HTML. */
-function inline(s: string): string {
+/** One line of plain text: no newlines, no raw HTML, no links or images. */
+export function inline(s: string): string {
   return s
     .replace(/\s*\r?\n\s*/g, " ")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
+    .replace(/>/g, "&gt;")
+    .replace(/[[\]]/g, "\\$&");
 }
 
 function cell(s: string): string {
@@ -48,6 +51,9 @@ function claims(f: VerifiedFinding, indent = ""): string[] {
 
 function fix(f: VerifiedFinding): string[] {
   if (!f.suggestedFix) return [];
+  if (f.fixWarning) {
+    return ["", `> **Warning:** this suggested fix ${inline(f.fixWarning)}. Do not run it as-is.`, "", "**Suggested fix** (not executed):", "", block(f.suggestedFix, "text")];
+  }
   const lang = /^kubectl\s/.test(f.suggestedFix) ? "sh" : "text";
   return ["", "**Suggested fix** (not executed; review before running):", "", block(f.suggestedFix, lang)];
 }
@@ -76,7 +82,7 @@ export function renderMarkdown(r: Report): string {
     out.push("", "## Alternative hypotheses", "");
     r.alternatives.forEach((a, i) => {
       out.push(`${i + 1}. ${code(a.rootCause)}, confidence ${a.confidence.toFixed(2)}: ${inline(a.summary)}`, ...claims(a, "   "));
-      if (a.suggestedFix) out.push(`   - Suggested fix: ${code(a.suggestedFix)}`);
+      if (a.suggestedFix) out.push(`   - Suggested fix: ${code(a.suggestedFix)}${a.fixWarning ? ` (**warning:** ${inline(a.fixWarning)}; do not run as-is)` : ""}`);
     });
   }
 

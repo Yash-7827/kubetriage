@@ -1,7 +1,7 @@
 import { Writable } from "node:stream";
 import { afterAll, describe, expect, it } from "vitest";
 import { pino } from "pino";
-import { alertTarget, buildServer, MAX_TARGETS_PER_WEBHOOK, type TriageFn } from "../src/server.js";
+import { alertTarget, apiTokenFromEnv, buildServer, MAX_TARGETS_PER_WEBHOOK, parseNamespaces, ServerConfigError, type TriageFn } from "../src/server.js";
 import type { TriageTarget } from "../src/target.js";
 import { triage } from "../src/triage.js";
 import { ReportSchema } from "../src/types.js";
@@ -26,7 +26,7 @@ describe("server", () => {
         cb();
       },
     });
-    const logged = buildServer({ logger: { stream } });
+    const logged = buildServer({ logger: { stream }, apiToken: undefined });
     await logged.inject({ method: "GET", url: "/healthz" });
     await logged.close();
 
@@ -229,5 +229,73 @@ describe("API token", () => {
   it("lets a request with the right token through", async () => {
     const res = await s.inject({ method: "POST", url: "/triage", headers: { authorization: "Bearer s3cret-token" }, payload: { target: caseTarget("oom-killed") } });
     expect(res.statusCode).toBe(200);
+  });
+});
+
+describe("fail-closed authentication", () => {
+  it("refuses to start without a token unless open access is explicitly allowed", () => {
+    expect(() => apiTokenFromEnv({})).toThrow(ServerConfigError);
+    expect(() => apiTokenFromEnv({ KUBETRIAGE_API_TOKEN: "  " })).toThrow(/KUBETRIAGE_ALLOW_UNAUTHENTICATED/);
+    expect(() => apiTokenFromEnv({ KUBETRIAGE_ALLOW_UNAUTHENTICATED: "1" })).toThrow(ServerConfigError);
+    expect(apiTokenFromEnv({ KUBETRIAGE_ALLOW_UNAUTHENTICATED: "true" })).toBeUndefined();
+    expect(apiTokenFromEnv({ KUBETRIAGE_API_TOKEN: "t0ken", KUBETRIAGE_ALLOW_UNAUTHENTICATED: "true" })).toBe("t0ken");
+  });
+
+  it("buildServer() itself fails closed, and rejects a bad hourly cap", () => {
+    const saved = { ...process.env };
+    try {
+      delete process.env.KUBETRIAGE_API_TOKEN;
+      delete process.env.KUBETRIAGE_ALLOW_UNAUTHENTICATED;
+      expect(() => buildServer({ logger: false })).toThrow(ServerConfigError);
+      process.env.KUBETRIAGE_MAX_TRIAGES_PER_HOUR = "0";
+      expect(() => buildServer({ logger: false, apiToken: "t" })).toThrow(/KUBETRIAGE_MAX_TRIAGES_PER_HOUR/);
+    } finally {
+      process.env = saved;
+    }
+  });
+});
+
+describe("namespace allow-list", () => {
+  it("parses a comma-separated list; empty means all namespaces", () => {
+    expect(parseNamespaces(" shop , payments,")).toEqual(["shop", "payments"]);
+    expect(parseNamespaces("")).toBeUndefined();
+    expect(parseNamespaces(undefined)).toBeUndefined();
+  });
+
+  it("answers 403 for a namespace outside the list and never starts the triage", async () => {
+    const seen: string[] = [];
+    const s = buildServer({ logger: false, apiToken: undefined, namespaces: ["shop"], triage: (t) => (seen.push(t.namespace), Promise.reject(new Error("stub"))) });
+    const res = await s.inject({ method: "POST", url: "/triage", payload: { target: "kube-system/coredns-x" } });
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toMatchObject({ error: "forbidden_namespace" });
+    expect((await s.inject({ method: "POST", url: "/triage", payload: { target: "shop/web-1" } })).statusCode).toBe(500);
+    const hook = await s.inject({
+      method: "POST",
+      url: "/webhook/alertmanager",
+      payload: { alerts: [{ status: "firing", labels: { alertname: "A", namespace: "kube-system", pod: "coredns-x" } }] },
+    });
+    expect(hook.json()).toMatchObject({ accepted: [], skipped: [{ alert: "A", reason: expect.stringMatching(/not in KUBETRIAGE_NAMESPACES/) as unknown }] });
+    await s.triageIdle();
+    expect(seen).toEqual(["shop"]);
+    await s.close();
+  });
+});
+
+describe("hourly triage cap", () => {
+  it("answers 429 once the cap is reached and frees slots after an hour", async () => {
+    let t = 0;
+    const s = buildServer({ logger: false, apiToken: undefined, maxTriagesPerHour: 2, now: () => t, triage: () => Promise.reject(new Error("stub")) });
+    const post = (name: string) => s.inject({ method: "POST", url: "/triage", payload: { target: `ns/${name}` } });
+    expect((await post("a")).statusCode).toBe(500);
+    expect((await post("b")).statusCode).toBe(500);
+    const limited = await post("c");
+    expect(limited.statusCode).toBe(429);
+    expect(limited.json()).toMatchObject({ error: "rate_limited" });
+    expect(limited.headers["retry-after"]).toBe("3600");
+    const hook = await s.inject({ method: "POST", url: "/webhook/alertmanager", payload: { alerts: [{ status: "firing", labels: { alertname: "A", namespace: "ns", pod: "d" } }] } });
+    expect(hook.json()).toMatchObject({ accepted: [], skipped: [{ reason: expect.stringMatching(/last hour/) as unknown }] });
+    t = 3_600_001;
+    expect((await post("c")).statusCode).toBe(500);
+    await s.close();
   });
 });

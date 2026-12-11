@@ -26,9 +26,27 @@ config:
   KUBETRIAGE_LLM_PROVIDER: anthropic
   KUBETRIAGE_AGENT_MAX_COST_USD: "0.05"
   KUBETRIAGE_RULE_THRESHOLD: "0.8"
+  # Triages started per rolling hour (bounds LLM spend: at most this x KUBETRIAGE_AGENT_MAX_COST_USD).
+  KUBETRIAGE_MAX_TRIAGES_PER_HOUR: "60"
+  # Comma-separated namespaces the API may triage; empty allows every namespace.
+  KUBETRIAGE_NAMESPACES: ""
   LOG_LEVEL: info
 
+auth:
+  # The server refuses to start without a bearer token, and the chart refuses to render
+  # without a secretEnv entry for KUBETRIAGE_API_TOKEN. Set true only for a local demo.
+  allowUnauthenticated: false
+
+networkPolicy:
+  # Restrict who can reach the API. Egress is left open (Kubernetes API server, LLM endpoint).
+  enabled: false
+  # NetworkPolicy `from` entries allowed in, e.g. Alertmanager's namespace:
+  #   - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: monitoring } }
+  # Empty: only pods in the release namespace.
+  from: []
+
 # Credentials come from Secrets you create; the chart never stores secret values.
+# KUBETRIAGE_API_TOKEN is required unless auth.allowUnauthenticated is true.
 # Each entry becomes an env var read from secretName/key, e.g.
 #   - name: ANTHROPIC_API_KEY
 #     secretName: kubetriage-llm

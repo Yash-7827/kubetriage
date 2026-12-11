@@ -4,8 +4,11 @@
  * pod or deployment in the background. Reports are kept in memory (last 100) for
  * GET /reports/:traceId. Read-only like the rest of kubetriage: nothing here writes to the cluster.
  *
- * Set KUBETRIAGE_API_TOKEN to require `Authorization: Bearer <token>` on every route except
- * /healthz. Reports contain (redacted) logs and events, and LLM escalations cost money.
+ * Fails closed: the server refuses to start without KUBETRIAGE_API_TOKEN (required as
+ * `Authorization: Bearer <token>` on every route except /healthz) unless
+ * KUBETRIAGE_ALLOW_UNAUTHENTICATED=true. Reports contain (redacted) logs and events, and LLM
+ * escalations cost money, so access is also bounded by an optional namespace allow-list
+ * (KUBETRIAGE_NAMESPACES) and an hourly triage cap (KUBETRIAGE_MAX_TRIAGES_PER_HOUR).
  */
 import Fastify, { LogController, type FastifyBaseLogger, type FastifyInstance, type FastifyReply } from "fastify";
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
@@ -36,10 +39,56 @@ export interface ServerOptions {
   logger?: false | { stream: Writable };
   /** Runs one triage. Default: the real pipeline against the cluster from KUBE_CONTEXT or in-cluster. */
   triage?: TriageFn;
-  /** Bearer token required on all routes but /healthz. Default: $KUBETRIAGE_API_TOKEN. */
+  /**
+   * Bearer token required on all routes but /healthz; pass `undefined` explicitly for no auth.
+   * Omitted: apiTokenFromEnv(process.env), which throws when no token is set (fail closed).
+   */
   apiToken?: string | undefined;
   /** Triages running at once (sync and webhook together). Default 4. */
   maxInFlight?: number;
+  /** Namespaces that may be triaged; undefined allows all. Default: $KUBETRIAGE_NAMESPACES. */
+  namespaces?: readonly string[] | undefined;
+  /** Triages started per rolling hour, which bounds LLM spend. Default: $KUBETRIAGE_MAX_TRIAGES_PER_HOUR or 60. */
+  maxTriagesPerHour?: number;
+  /** Clock in ms (tests). */
+  now?: () => number;
+}
+
+export const DEFAULT_MAX_TRIAGES_PER_HOUR = 60;
+const HOUR_MS = 3_600_000;
+
+/** Comma-separated namespace list, or undefined when unset or empty (all namespaces). */
+export function parseNamespaces(raw: string | undefined): string[] | undefined {
+  const list = (raw ?? "")
+    .split(",")
+    .map((n) => n.trim())
+    .filter(Boolean);
+  return list.length > 0 ? list : undefined;
+}
+
+export class ServerConfigError extends Error {
+  override name = "ServerConfigError";
+}
+
+/**
+ * The bearer token the server requires. Fails closed: with no token it refuses to start unless
+ * KUBETRIAGE_ALLOW_UNAUTHENTICATED=true says that open access is intended (local demos).
+ */
+export function apiTokenFromEnv(env: NodeJS.ProcessEnv): string | undefined {
+  const token = env.KUBETRIAGE_API_TOKEN?.trim();
+  if (token) return token;
+  if (env.KUBETRIAGE_ALLOW_UNAUTHENTICATED === "true") return undefined;
+  throw new ServerConfigError(
+    "KUBETRIAGE_API_TOKEN is not set. Set it to require a bearer token, or set KUBETRIAGE_ALLOW_UNAUTHENTICATED=true to run without authentication (local use only).",
+  );
+}
+
+function maxPerHourFromEnv(env: NodeJS.ProcessEnv): number {
+  const raw = env.KUBETRIAGE_MAX_TRIAGES_PER_HOUR;
+  if (raw === undefined || raw === "") return DEFAULT_MAX_TRIAGES_PER_HOUR;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) throw new ServerConfigError(`KUBETRIAGE_MAX_TRIAGES_PER_HOUR must be a positive integer, got "${raw}"`);
+  return n;
 }
 
 declare module "fastify" {
@@ -140,8 +189,13 @@ export function buildServer(opts: ServerOptions = {}): FastifyInstance {
   });
 
   const run = opts.triage ?? realTriage();
-  const apiToken = "apiToken" in opts ? opts.apiToken : process.env.KUBETRIAGE_API_TOKEN || undefined;
+  const apiToken = "apiToken" in opts ? opts.apiToken : apiTokenFromEnv(process.env);
   const maxInFlight = opts.maxInFlight ?? 4;
+  const namespaces = "namespaces" in opts ? opts.namespaces : parseNamespaces(process.env.KUBETRIAGE_NAMESPACES);
+  const maxPerHour = opts.maxTriagesPerHour ?? maxPerHourFromEnv(process.env);
+  const now = opts.now ?? Date.now;
+  /** Start times of triages in the last hour. */
+  const recent: number[] = [];
   const reports = new Map<string, Report>();
   /** Running triages by target, so one target is never triaged twice at once. */
   const inFlight = new Map<string, Promise<unknown>>();
@@ -151,11 +205,25 @@ export function buildServer(opts: ServerOptions = {}): FastifyInstance {
     while (reports.size > MAX_STORED_REPORTS) reports.delete(reports.keys().next().value!);
   };
 
-  /** Starts a triage unless the target is already running or the server is full. */
-  const start = (target: TriageTarget, traceId: string, logger: Logger, simulateLlmOutage: boolean): Promise<Report> | "busy" | "duplicate" => {
+  type Refusal = "busy" | "duplicate" | "forbidden" | "rate_limited";
+  const REFUSAL_TEXT = (r: Refusal, label: string, ns: string): string =>
+    ({
+      busy: `${maxInFlight} triages already running`,
+      duplicate: `${label} is already being triaged`,
+      forbidden: `namespace ${ns} is not in KUBETRIAGE_NAMESPACES`,
+      rate_limited: `${maxPerHour} triages already started in the last hour (KUBETRIAGE_MAX_TRIAGES_PER_HOUR)`,
+    })[r];
+
+  /** Starts a triage unless the namespace is not allowed, the target is running, or a cap is hit. */
+  const start = (target: TriageTarget, traceId: string, logger: Logger, simulateLlmOutage: boolean): Promise<Report> | Refusal => {
     const key = targetLabel(target);
+    if (namespaces && !namespaces.includes(target.namespace)) return "forbidden";
     if (inFlight.has(key)) return "duplicate";
     if (inFlight.size >= maxInFlight) return "busy";
+    const t = now();
+    while (recent.length > 0 && recent[0]! <= t - HOUR_MS) recent.shift();
+    if (recent.length >= maxPerHour) return "rate_limited";
+    recent.push(t);
     const p = run(target, { traceId, logger, simulateLlmOutage }).then((r) => {
       store(r);
       return r;
@@ -187,8 +255,15 @@ export function buildServer(opts: ServerOptions = {}): FastifyInstance {
       return reply.code(400).send({ error: "bad_request", message: err instanceof Error ? err.message : String(err) });
     }
     const started = start(target, req.id, asPino(req.log), body.data.simulateLlmOutage ?? false);
-    if (started === "busy") return reply.code(429).header("retry-after", "10").send({ error: "busy", message: `${maxInFlight} triages already running` });
-    if (started === "duplicate") return reply.code(409).send({ error: "in_progress", message: `${targetLabel(target)} is already being triaged` });
+    if (typeof started === "string") {
+      const message = REFUSAL_TEXT(started, targetLabel(target), target.namespace);
+      if (started === "forbidden") return reply.code(403).send({ error: "forbidden_namespace", message });
+      if (started === "duplicate") return reply.code(409).send({ error: "in_progress", message });
+      return reply
+        .code(429)
+        .header("retry-after", String(started === "busy" ? 10 : Math.max(1, Math.ceil(((recent[0] ?? now()) + HOUR_MS - now()) / 1000))))
+        .send({ error: started, message });
+    }
     try {
       return send(reply, await started, body.data.format ?? "json");
     } catch (err) {
@@ -226,8 +301,8 @@ export function buildServer(opts: ServerOptions = {}): FastifyInstance {
       const traceId = randomUUID();
       const logger = asPino(app.log.child({ traceId, alert: name, webhookTraceId: req.id }));
       const started = start(target, traceId, logger, false);
-      if (started === "busy" || started === "duplicate") {
-        skipped.push({ alert: name, reason: started === "busy" ? "server busy" : `${label} is already being triaged` });
+      if (typeof started === "string") {
+        skipped.push({ alert: name, reason: started === "busy" ? "server busy" : REFUSAL_TEXT(started, label, target.namespace) });
         continue;
       }
       started.catch((err: unknown) => logger.error({ err, target }, "webhook triage failed"));
@@ -250,7 +325,16 @@ export function buildServer(opts: ServerOptions = {}): FastifyInstance {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const port = Number(process.env.PORT ?? 8080);
-  const app = buildServer();
+  let apiToken: string | undefined;
+  let app: FastifyInstance;
+  try {
+    apiToken = apiTokenFromEnv(process.env);
+    app = buildServer({ apiToken });
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  }
+  if (!apiToken) app.log.warn("KUBETRIAGE_ALLOW_UNAUTHENTICATED=true: the API has no authentication");
   app.listen({ port, host: "0.0.0.0" }).catch((err: unknown) => {
     app.log.error({ err }, "failed to start server");
     process.exit(1);

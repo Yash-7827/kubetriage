@@ -42,8 +42,14 @@ function helmAvailable(): boolean {
   }
 }
 
+function helmTemplate(set: string[]): string {
+  return execFileSync("helm", ["template", "kubetriage", CHART, "--namespace", "kubetriage", ...set.flatMap((s) => ["--set", s])], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
+const token = (i = 0) => [`secretEnv[${i}].name=KUBETRIAGE_API_TOKEN`, `secretEnv[${i}].secretName=api`, `secretEnv[${i}].key=token`];
+
 function render(...set: string[]): Doc[] {
-  const out = execFileSync("helm", ["template", "kubetriage", CHART, "--namespace", "kubetriage", ...set.flatMap((s) => ["--set", s])], { encoding: "utf8" });
+  const out = helmTemplate(set);
   return parseAllDocuments(out)
     .map((d) => d.toJS() as Doc | null)
     .filter((d): d is Doc => d !== null);
@@ -59,7 +65,14 @@ const reference = parseAllDocuments(readFileSync(new URL("../deploy/rbac.yaml", 
 const refRole = (name: string) => reference.find((d) => d.kind === "ClusterRole" && d.metadata?.name === name);
 
 describe.skipIf(!helmAvailable())("helm chart (deploy/helm/kubetriage)", () => {
-  const docs = render("rbac.configMapReaderNamespaces={kt-05-missing-configmap-key,kt-12-probe-config-mixed}", "secretEnv[0].name=ANTHROPIC_API_KEY", "secretEnv[0].secretName=llm", "secretEnv[0].key=api-key");
+  const docs = render(
+    "rbac.configMapReaderNamespaces={kt-05-missing-configmap-key,kt-12-probe-config-mixed}",
+    "secretEnv[0].name=ANTHROPIC_API_KEY",
+    "secretEnv[0].secretName=llm",
+    "secretEnv[0].key=api-key",
+    ...token(1),
+  );
+  const env = (d: Doc[]) => d.find((x) => x.kind === "Deployment")?.spec?.template?.spec?.containers?.[0]?.env ?? [];
   const role = (name: string) => docs.find((d) => d.kind === "ClusterRole" && d.metadata?.name === name);
 
   it("grants exactly what deploy/rbac.yaml grants", () => {
@@ -81,7 +94,7 @@ describe.skipIf(!helmAvailable())("helm chart (deploy/helm/kubetriage)", () => {
   });
 
   it("creates no ConfigMap reader binding by default", () => {
-    expect(render().filter((d) => d.kind === "RoleBinding")).toEqual([]);
+    expect(render(...token()).filter((d) => d.kind === "RoleBinding")).toEqual([]);
   });
 
   it("never stores a Secret, and reads credentials from Secrets the user created", () => {
@@ -95,5 +108,18 @@ describe.skipIf(!helmAvailable())("helm chart (deploy/helm/kubetriage)", () => {
     expect(spec?.serviceAccountName).toBe("kubetriage");
     expect(spec?.securityContext).toMatchObject({ runAsNonRoot: true, runAsUser: 1000 });
     expect(spec?.containers?.[0]?.securityContext).toEqual({ allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: ["ALL"] } });
+  });
+
+  it("refuses to render without an API token unless open access is explicitly allowed", () => {
+    expect(() => helmTemplate([])).toThrow(/KUBETRIAGE_API_TOKEN/);
+    expect(env(docs).find((e) => e.name === "KUBETRIAGE_ALLOW_UNAUTHENTICATED")).toBeUndefined();
+    expect(env(render("auth.allowUnauthenticated=true")).find((e) => e.name === "KUBETRIAGE_ALLOW_UNAUTHENTICATED")).toEqual({ name: "KUBETRIAGE_ALLOW_UNAUTHENTICATED", value: "true" });
+  });
+
+  it("adds an ingress NetworkPolicy only when enabled, defaulting to the release namespace", () => {
+    expect(docs.filter((d) => d.kind === "NetworkPolicy")).toEqual([]);
+    const np = render(...token(), "networkPolicy.enabled=true").find((d) => d.kind === "NetworkPolicy") as { spec?: { policyTypes?: string[]; ingress?: Array<{ from?: unknown[] }> } } | undefined;
+    expect(np?.spec?.policyTypes).toEqual(["Ingress"]);
+    expect(np?.spec?.ingress?.[0]?.from).toEqual([{ podSelector: {} }]);
   });
 });

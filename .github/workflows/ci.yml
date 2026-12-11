@@ -74,15 +74,24 @@ jobs:
         run: |
           docker build -t kubetriage:ci .
           kind load docker-image kubetriage:ci --name kubetriage
+          # The chart and the server refuse to run without an API token.
+          token=$(openssl rand -hex 24)
+          echo "::add-mask::$token"
+          echo "API_TOKEN=$token" >> "$GITHUB_ENV"
+          kubectl --context "$KUBE_CONTEXT" create namespace kubetriage
+          kubectl --context "$KUBE_CONTEXT" -n kubetriage create secret generic kubetriage-api --from-literal=token="$token"
           helm install kubetriage deploy/helm/kubetriage --kube-context "$KUBE_CONTEXT" \
-            --namespace kubetriage --create-namespace \
+            --namespace kubetriage \
             --set image.tag=ci --set 'rbac.configMapReaderNamespaces={kt-12-probe-config-mixed}' \
+            --set 'secretEnv[0].name=KUBETRIAGE_API_TOKEN' --set 'secretEnv[0].secretName=kubetriage-api' --set 'secretEnv[0].key=token' \
             --wait --timeout 3m
       - name: Triage from inside the cluster
         run: |
           kubectl --context "$KUBE_CONTEXT" -n kubetriage port-forward svc/kubetriage 8080:8080 >/tmp/pf.log 2>&1 &
           for i in $(seq 1 30); do curl -sf localhost:8080/healthz && break; sleep 1; done
-          triage() { curl -sf -XPOST localhost:8080/triage -H 'content-type: application/json' -d "$1"; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' -XPOST localhost:8080/triage -H 'content-type: application/json' -d '{"target":"kt-01-oom-killed/deployment/report-worker"}')
+          echo "without token: HTTP $code"; [ "$code" = "401" ]
+          triage() { curl -sf -XPOST localhost:8080/triage -H "authorization: Bearer $API_TOKEN" -H 'content-type: application/json' -d "$1"; }
           got=$(triage '{"target":"kt-01-oom-killed/deployment/report-worker"}' | jq -r '.finding.rootCause + " " + .path')
           echo "kt-01: $got"; [ "$got" = "oom-killed rules" ]
           got=$(triage '{"target":"kt-12-probe-config-mixed/deployment/gateway","simulateLlmOutage":true}' | jq -r '.path + " " + (.flags | join(","))')

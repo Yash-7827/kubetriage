@@ -12,7 +12,7 @@ import { capLog } from "../collector/index.js";
 import { apiStatus, errorMessage } from "../errors.js";
 import type { LlmTool } from "../llm/types.js";
 import { LOG_LIMIT_BYTES, LOG_TAIL_LINES, type LogSource } from "../logsource/types.js";
-import { redactBundle } from "../redact/index.js";
+import { redactBundle, redactText } from "../redact/index.js";
 import type { EvidenceItem, RedactedEvidenceBundle } from "../types.js";
 
 const k8sName = z.string().regex(/^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$/).max(253);
@@ -240,8 +240,9 @@ export class ToolRunner {
   }
 }
 
+/** Error text can quote cluster data (API messages), so it is redacted like evidence. */
 function error(message: string): ToolOutput {
-  return { content: message, isError: true };
+  return { content: redactText(message).text, isError: true };
 }
 
 /** Evidence as JSON for the model, newest log lines kept if it must be shortened. */

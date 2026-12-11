@@ -374,3 +374,90 @@ describe("loadRedactedBundle", () => {
     expect(() => loadRedactedBundle({ items: [] })).toThrow();
   });
 });
+
+describe("whole-repo security review: redaction gaps", () => {
+  const pw = f.token(20);
+  /** Low entropy, so only the key/flag/URL patterns can catch it. */
+  const weak = "hunter2";
+  const gh = f.githubToken();
+  const bundleWith = (items: EvidenceBundle["items"]): EvidenceBundle => ({
+    schemaVersion: 1,
+    target: { kind: "pod", namespace: "ns", name: "p" },
+    collectedAt: "2026-12-09T15:00:00.000Z",
+    durationMs: 0,
+    redaction: { applied: false, counts: {} },
+    items,
+  });
+  const lower = (n: number) => f.str(n, "abcdefghijklmnopqrstuvwxyz0123456789");
+  const lowerKey = () => {
+    for (;;) {
+      const s = f.str(32, "abcdefghijklmnopqrstuvwxyz0123456789");
+      if (/[0-9]/.test(s) && /[a-z]/.test(s)) return s;
+    }
+  };
+
+  it.each([
+    ["pw as a key part", `DB_PW=${weak}`],
+    ["pw as a JSON key", `{"pw":"${weak}"}`],
+    ["mysql password attached to -p", `mysql -uroot -h db -p${weak} orders`],
+    ["mysqldump password attached to -p", `mysqldump -p${weak} --all-databases`],
+    ["URL password containing @", `postgres://app:p@${weak}@db:5432/orders`],
+    ["GitLab token", `glpat-${lower(20)}`],
+    ["Docker Hub token", `dckr_pat_${lower(27)}`],
+    ["Hugging Face token", `hf_${lower(34)}`],
+    ["npm token", `npm_${lower(36)}`],
+    ["Slack config token", `xoxe-1-${lower(40)}`],
+  ])("%s", (_name, input) => {
+    const secret = input.includes(weak) ? weak : input.replace(/^.*?(?:-|_)(?=[A-Za-z0-9]{20,}$)/, "");
+    const { text } = redactText(input);
+    expect(text).not.toContain(secret);
+  });
+
+  it("stays linear on long adversarial lines", () => {
+    for (const line of ["mysql ".repeat(20_000), `mysql ${"a ".repeat(50_000)}`, `postgres://u:${"@".repeat(100_000)}`, `glpat-${"a".repeat(100_000)}`]) {
+      const t = performance.now();
+      redactText(line);
+      expect(performance.now() - t, line.slice(0, 20)).toBeLessThan(250);
+    }
+  });
+
+  it("catches 32+ character single-case alphanumeric keys", () => {
+    const key = lowerKey();
+    expect(redactText(`api_endpoint_key ${key}`).text).not.toContain(key);
+    expect(looksRandom(key)).toBe(true);
+    expect(looksRandom(key.toUpperCase())).toBe(true);
+  });
+
+  it("still leaves pw-like words, ports and long Kubernetes names alone", () => {
+    expect(redactText("pwm driver loaded; passed checks").text).toBe("pwm driver loaded; passed checks");
+    expect(redactText("docker run -p8080:80 nginx").text).toBe("docker run -p8080:80 nginx");
+    expect(looksRandom("kt09unschedulablenodeselectorgpuinference")).toBe(false);
+    expect(redactText("postgres://app@db:5432/orders").text).toBe("postgres://app@db:5432/orders");
+  });
+
+  it("redacts cluster text in identifier fields when it is not identifier-shaped", () => {
+    const out = redactBundle(
+      bundleWith([
+        {
+          id: "ev:event:9",
+          kind: "event",
+          summary: "e",
+          data: {
+            type: `DB_PASSWORD=${pw}`,
+            reason: "Custom",
+            message: "m",
+            count: 1,
+            involvedObject: { kind: gh, name: "p" },
+            source: "x",
+            lastTimestamp: "2026-12-09T15:59:46.000Z",
+          },
+        },
+      ]),
+    );
+    const e = out.items[0];
+    expect(JSON.stringify(out)).not.toContain(pw);
+    expect(JSON.stringify(out)).not.toContain(gh);
+    expect(e?.kind === "event" && e.data.source).toBe("x");
+    expect(e?.kind === "event" && e.data.lastTimestamp).toBe("2026-12-09T15:59:46.000Z");
+  });
+});

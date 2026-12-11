@@ -23,6 +23,8 @@ export { ROOT_CAUSE_LABELS } from "./prompt.js";
 
 /** Below this many output tokens a call cannot think and answer, so it is not worth making. */
 export const MIN_CALL_TOKENS = 1024;
+/** Read-only tool calls run per model response; the rest get an error result (API-server load). */
+export const MAX_TOOL_CALLS_PER_STEP = 5;
 
 export type FallbackReason =
   | "timeout" // the agent's deadline passed
@@ -144,6 +146,7 @@ export async function runAgent(input: AgentInput, deps: AgentDeps, cfg: AgentCon
       }
 
       const results: ToolResultBlock[] = [];
+      let reads = 0;
       for (const call of calls) {
         if (call.name === SUBMIT_FINDING_TOOL.name) {
           const runner = tools;
@@ -157,6 +160,8 @@ export async function runAgent(input: AgentInput, deps: AgentDeps, cfg: AgentCon
             return outcome;
           }
           results.push({ type: "tool_result", tool_use_id: call.id, content: checked.error, is_error: true });
+        } else if (++reads > MAX_TOOL_CALLS_PER_STEP) {
+          results.push({ type: "tool_result", tool_use_id: call.id, content: `not run: at most ${MAX_TOOL_CALLS_PER_STEP} tool calls per step`, is_error: true });
         } else {
           const out = await tools.run(call.name, call.input, deadline.signal);
           results.push({ type: "tool_result", tool_use_id: call.id, content: out.content, ...(out.isError ? { is_error: true } : {}) });
