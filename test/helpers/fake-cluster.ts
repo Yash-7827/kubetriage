@@ -168,7 +168,29 @@ export function replicaSet(dep: string, hash: string, opts: { revision: number; 
   };
 }
 
+/**
+ * The projected volume the ServiceAccount admission controller adds to every pod on a real
+ * cluster (Kubernetes >= 1.21). It mounts the ConfigMap kube-root-ca.crt, so it must not look like
+ * app configuration to the rules.
+ */
+export function serviceAccountVolume(suffix: string): NonNullable<NonNullable<V1Pod["spec"]>["volumes"]>[number] {
+  return {
+    name: `kube-api-access-${suffix.slice(0, 5)}`,
+    projected: {
+      defaultMode: 420,
+      sources: [
+        { serviceAccountToken: { expirationSeconds: 3607, path: "token" } },
+        { configMap: { name: "kube-root-ca.crt", items: [{ key: "ca.crt", path: "ca.crt" }] } },
+        { downwardAPI: { items: [{ path: "namespace", fieldRef: { apiVersion: "v1", fieldPath: "metadata.namespace" } }] } },
+      ],
+    },
+  };
+}
+
+/** A pod as the API server returns it, including the injected ServiceAccount volume. */
 export function pod(dep: string, hash: string, suffix: string, spec: Partial<NonNullable<V1Pod["spec"]>>, status: NonNullable<V1Pod["status"]>): V1Pod {
+  const base: NonNullable<V1Pod["spec"]> = { containers: [{ name: "app", image: "busybox:1.36.1" }], restartPolicy: "Always", ...spec };
+  base.volumes = [...(spec.volumes ?? []), serviceAccountVolume(suffix)];
   return {
     metadata: {
       name: `${dep}-${hash}-${suffix}`,
@@ -178,7 +200,7 @@ export function pod(dep: string, hash: string, suffix: string, spec: Partial<Non
       ownerReferences: [{ apiVersion: "apps/v1", kind: "ReplicaSet", name: `${dep}-${hash}`, uid: `uid-rs-${hash}`, controller: true }],
       creationTimestamp: T0,
     },
-    spec: { containers: [{ name: "app", image: "busybox:1.36.1" }], restartPolicy: "Always", ...spec },
+    spec: base,
     status,
   };
 }
