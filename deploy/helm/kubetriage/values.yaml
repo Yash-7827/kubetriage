@@ -1,0 +1,58 @@
+# kubetriage Helm values. RBAC is fixed and read-only (templates/rbac.yaml mirrors
+# deploy/rbac.yaml; test/helm.test.ts checks they grant exactly the same).
+
+image:
+  repository: kubetriage
+  tag: ""            # defaults to the chart's appVersion
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+serviceAccount:
+  # The read-only ClusterRole is bound to this ServiceAccount.
+  name: ""           # defaults to the release's full name
+
+rbac:
+  # Namespaces where kubetriage may read ConfigMaps (a RoleBinding to the
+  # configmap-reader ClusterRole in each). ConfigMaps are never readable cluster-wide.
+  configMapReaderNamespaces: []
+
+service:
+  type: ClusterIP
+  port: 8080
+
+# Non-secret settings, passed as environment variables (see README for the full list).
+config:
+  KUBETRIAGE_LLM_PROVIDER: anthropic
+  KUBETRIAGE_AGENT_MAX_COST_USD: "0.05"
+  KUBETRIAGE_RULE_THRESHOLD: "0.8"
+  LOG_LEVEL: info
+
+# Credentials come from Secrets you create; the chart never stores secret values.
+# Each entry becomes an env var read from secretName/key, e.g.
+#   - name: ANTHROPIC_API_KEY
+#     secretName: kubetriage-llm
+#     key: api-key
+#   - name: KUBETRIAGE_API_TOKEN
+#     secretName: kubetriage-api
+#     key: token
+secretEnv: []
+
+resources:
+  requests: { cpu: 50m, memory: 128Mi }
+  limits: { memory: 512Mi }
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  seccompProfile: { type: RuntimeDefault }
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: { drop: ["ALL"] }
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

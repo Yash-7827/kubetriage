@@ -1,0 +1,16 @@
+.git
+.github
+.claude
+node_modules
+dist
+coverage
+eval
+test
+docs
+deploy
+*.md
+.env
+.env.*
+.DS_Store
+Dockerfile
+.dockerignore

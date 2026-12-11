@@ -1,0 +1,11 @@
+kubetriage is running (read-only) as ServiceAccount {{ include "kubetriage.serviceAccountName" . }}.
+
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "kubetriage.fullname" . }} 8080:{{ .Values.service.port }}
+  curl -s -XPOST localhost:8080/triage -H 'content-type: application/json' -d '{"target":"<ns>/deployment/<name>","format":"markdown"}'
+
+Alertmanager webhook: http://{{ include "kubetriage.fullname" . }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/webhook/alertmanager
+{{- if not .Values.secretEnv }}
+
+No secretEnv is set: the LLM has no credentials (ambiguous cases get the rules-only report) and
+the API has no token. Set secretEnv for ANTHROPIC_API_KEY and KUBETRIAGE_API_TOKEN.
+{{- end }}

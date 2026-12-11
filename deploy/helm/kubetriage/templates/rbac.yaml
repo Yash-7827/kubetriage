@@ -1,0 +1,71 @@
+{{- /*
+Mirrors deploy/rbac.yaml (the source of truth): the same rules, verb for verb. test/helm.test.ts
+renders this chart and fails if the two differ. Read-only: no create, update, patch, delete or
+watch, no Secrets, no pod exec/attach/portforward, and ConfigMaps only per namespace.
+*/ -}}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "kubetriage.fullname" . }}-readonly
+  labels:
+    {{- include "kubetriage.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "nodes"]
+    verbs: ["get", "list"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["events", "resourcequotas"]
+    verbs: ["list"]
+  - apiGroups: ["apps"]
+    resources: ["replicasets"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["get"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "kubetriage.fullname" . }}-readonly
+  labels:
+    {{- include "kubetriage.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "kubetriage.fullname" . }}-readonly
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kubetriage.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "kubetriage.fullname" . }}-configmap-reader
+  labels:
+    {{- include "kubetriage.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get"]
+{{- range .Values.rbac.configMapReaderNamespaces }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "kubetriage.fullname" $ }}-configmap-reader
+  namespace: {{ . }}
+  labels:
+    {{- include "kubetriage.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "kubetriage.fullname" $ }}-configmap-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kubetriage.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
