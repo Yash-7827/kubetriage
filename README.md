@@ -97,13 +97,44 @@ Secrets you create. Set `KUBETRIAGE_API_TOKEN` the same way to require a bearer 
 `eval/out/`. CI runs it on kind on every pull request, with the LLM replaced by canned answers,
 and publishes the table in the job summary.
 
-| Metric | Target (SOW §7) | Latest run |
+Latest recorded run: CI on kind (`kind-kubetriage`), 2026-12-11, commit `c1e82fb` (pull request
+#7), LLM replaced by canned answers ([run](https://github.com/Yash-7827/kubetriage/actions/runs/48730195001)).
+This run predates the scenario 07 fix below.
+
+| Metric | Result | Target (SOW §7) |
 |---|---|---|
-| Correct root cause | ≥ 10 / 12 | not yet recorded: run `make eval` |
-| Uncited claims dropped by the verifier | 0 | – |
-| Latency p95, rules path | < 3 s | – |
-| Latency p95, LLM path | < 30 s | – |
-| Cost per triage | rules $0; LLM ≤ $0.05 | – |
+| Correct root cause | **10 / 12** | ≥ 10 / 12 |
+| Path as expected | 9 / 12 | rules for 01–10, llm for 11–12 |
+| Uncited claims dropped by the verifier | 0 | 0 |
+| Latency p50 / p95, rules path (n=7) | 54 ms / 75 ms | p95 < 3 s |
+| Latency p50 / p95, LLM path (n=2, mock) | 64 ms / 68 ms | p95 < 30 s |
+| Cost, total | $0 (mock LLM) | rules $0; LLM ≤ $0.05 per triage |
+
+| # | Expected | Got | Path (expected) | Confidence |
+|---|---|---|---|---|
+| 01 | `oom-killed` | `oom-killed` | rules (rules) | 0.85 |
+| 02 | `image-pull-backoff` | `image-pull-backoff` | rules (rules) | 0.85 |
+| 03 | `crashloop-exit` | **none** | fallback (rules) | – |
+| 04 | `missing-secret` | `missing-secret` | rules (rules) | 0.85 |
+| 05 | `missing-configmap-key` | `missing-configmap-key` | rules (rules) | 0.85 |
+| 06 | `readiness-failing` | **none** | fallback (rules) | – |
+| 07 | `liveness-restart` | `liveness-restart` | **fallback** (rules) | 0.60 |
+| 08 | `unschedulable` | `unschedulable` | rules (rules) | 0.85 |
+| 09 | `unschedulable` | `unschedulable` | rules (rules) | 0.85 |
+| 10 | `bad-rollout` | `bad-rollout` | rules (rules) | 0.92 |
+| 11 | `dependency-dns-misconfig` | `dependency-dns-misconfig` | llm (llm) | 0.85 |
+| 12 | `config-error-causes-probe-failure` | `config-error-causes-probe-failure` | llm (llm) | 0.88 |
+
+Known issues from this run:
+
+- **07 (fixed since):** the collector counted the `kube-root-ca.crt` ConfigMap that Kubernetes
+  mounts into every pod as app configuration, which lowered the liveness and readiness rules to
+  0.6. It is now ignored, and test pods carry that volume like real ones.
+- **03 and 06 (open):** no rule matched on the real cluster although both match their fixtures;
+  the cause is being investigated from the run's per-scenario reports. In CI they then fell back
+  because the mock has no answer for rules scenarios; with a real LLM they would be escalated.
+- Latencies are the triage's own `durationMs`; with the mock, the LLM-path figures do not include
+  model time.
 
 CI's LLM answers are canned (`eval/scenarios/*/llm-mock.json`), so CI proves the pipeline end to
 end (escalation, agent loop, verifier, report, scoring) but not the model's accuracy; for that, run

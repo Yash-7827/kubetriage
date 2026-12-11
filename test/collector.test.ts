@@ -377,6 +377,26 @@ describe("collect: branches the first review found untested", () => {
     for (const id of ["ev:ref:secret:env-secret", "ev:ref:secret:tls-cert", "ev:ref:secret:proj-secret", "ev:ref:secret:regcred"]) expect(refs[id]?.exists).toBeNull();
   });
 
+  it("ignores the cluster CA ConfigMap Kubernetes mounts into every pod, and does not read it", async () => {
+    const c = new FakeCluster();
+    // pod() adds the kube-api-access-* projected volume, as the API server does.
+    c.pods.push(pod("app", "h1", "p1", {}, { phase: "Running" }));
+    c.configMaps.push({ metadata: { name: "kube-root-ca.crt", namespace: NS }, data: { "ca.crt": "-----BEGIN CERTIFICATE-----" } });
+    const b = await run(c, `${NS}/app-h1-p1`);
+    expect(ofKind(b, "reference")).toEqual([]);
+    expect(ofKind(b, "configmap")).toEqual([]);
+    expect(c.calls.filter((x) => x.method === "getConfigMap")).toEqual([]);
+  });
+
+  it("still records kube-root-ca.crt when the pod mounts it through a volume of its own", async () => {
+    const c = new FakeCluster();
+    c.pods.push(
+      pod("app", "h1", "p1", { volumes: [{ name: "ca", projected: { sources: [{ configMap: { name: "kube-root-ca.crt" } }] } }] }, { phase: "Running" }),
+    );
+    const b = await run(c, `${NS}/app-h1-p1`);
+    expect(ofKind(b, "reference").map((r) => r.id)).toEqual(["ev:ref:configmap:kube-root-ca.crt"]);
+  });
+
   it("caps ConfigMap values at 4 KB and keys at 30, lists what was cut, and summarises binaryData", async () => {
     const c = new FakeCluster();
     const data: Record<string, string> = { big: "x".repeat(5000) };

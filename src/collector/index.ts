@@ -433,10 +433,21 @@ function collectPodReferences(c: Collection, pod: V1Pod): void {
     }
     for (const src of v.projected?.sources ?? []) {
       if (src.secret) add("Secret", src.secret.name, { via: "volume", optional: src.secret.optional ?? false });
-      if (src.configMap) add("ConfigMap", src.configMap.name, { via: "volume", optional: src.configMap.optional ?? false });
+      if (src.configMap && !isServiceAccountCa(v.name, src.configMap.name)) add("ConfigMap", src.configMap.name, { via: "volume", optional: src.configMap.optional ?? false });
     }
   }
   for (const ips of spec?.imagePullSecrets ?? []) add("Secret", ips.name, { via: "imagePullSecret", optional: false });
+}
+
+/**
+ * The cluster CA bundle Kubernetes (>= 1.21) mounts into every pod through the projected
+ * `kube-api-access-*` volume the ServiceAccount admission controller adds. It is not app
+ * configuration: counting it made every pod look like it "mounts a ConfigMap" (lowering the
+ * probe rules' confidence) and spent a ConfigMap read on it. A pod that mounts kube-root-ca.crt
+ * through a volume of its own is still recorded.
+ */
+function isServiceAccountCa(volumeName: string | undefined, configMapName: string | undefined): boolean {
+  return (volumeName ?? "").startsWith("kube-api-access-") && configMapName === "kube-root-ca.crt";
 }
 
 async function collectReferences(c: Collection, deps: CollectDeps): Promise<void> {
