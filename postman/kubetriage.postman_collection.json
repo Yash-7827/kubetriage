@@ -1,0 +1,1406 @@
+{
+  "info": {
+    "name": "kubetriage",
+    "description": [
+      "HTTP API of kubetriage, for testing and demos. Every request in the collection runs against the eval scenarios (`make scenarios`, namespaces `kt-*`); each one has tests.",
+      "",
+      "**Setup**",
+      "1. Run the server: in the cluster with the Helm chart and `kubectl port-forward svc/kubetriage 8080:8080`, or locally with `KUBE_CONTEXT=docker-desktop KUBETRIAGE_API_TOKEN=<token> npm run dev:server`.",
+      "2. Import `postman/kubetriage.local.postman_environment.json`, select it, and set `apiToken` to the server's `KUBETRIAGE_API_TOKEN` (it is a secret variable: keep it in the current value only).",
+      "3. Run `make scenarios` and wait until the pods reach their failure states (a few minutes; `make eval` waits for you).",
+      "",
+      "**Folders**",
+      "- *Health and auth*, *Rules path*, *Failure modes*, *Reports*, *Alertmanager webhook*, *Input validation*: no LLM needed.",
+      "- *LLM path*: needs `ANTHROPIC_API_KEY` (or Bedrock) on the server; without it those scenarios fall back and their tests fail.",
+      "- *Access control*: needs the server started with `KUBETRIAGE_NAMESPACES` set.",
+      "",
+      "The suggested fixes in reports are text: kubetriage is read-only and never runs them.",
+      "",
+      "From the command line (CI runs it this way):",
+      "`npx --yes newman@6.2.3 run postman/kubetriage.postman_collection.json -e postman/kubetriage.local.postman_environment.json --env-var apiToken=$TOKEN`"
+    ],
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{apiToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "traceId",
+      "value": ""
+    },
+    {
+      "key": "webhookTraceId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health and auth",
+      "item": [
+        {
+          "name": "Health check (no token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 ok\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json()).to.eql({ status: \"ok\" });",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/healthz",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "healthz"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Triage without a token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 unauthorized\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-01-oom-killed/deployment/report-worker\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "The server fails closed: every route but /healthz needs `Authorization: Bearer <token>`."
+          }
+        },
+        {
+          "name": "Triage with a wrong token → 401",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401 unauthorized\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-01-oom-killed/deployment/report-worker\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "not-the-token",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Rules path",
+      "description": "Scenarios 01–10: known patterns answered by deterministic rules in about 100 ms, with no LLM call.",
+      "item": [
+        {
+          "name": "01-oom-killed → oom-killed",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"root cause is oom-killed\", () => pm.expect(r.finding && r.finding.rootCause).to.eql(\"oom-killed\"));",
+                  "pm.test(\"answered by the rules: no LLM call, $0\", () => {",
+                  "  pm.expect(r.path).to.eql(\"rules\");",
+                  "  pm.expect(r.usage.costUsd).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-01-oom-killed/deployment/report-worker\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Scenario 01-oom-killed: expects root cause `oom-killed` on the **rules** path."
+          }
+        },
+        {
+          "name": "02-image-pull-backoff → image-pull-backoff",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"root cause is image-pull-backoff\", () => pm.expect(r.finding && r.finding.rootCause).to.eql(\"image-pull-backoff\"));",
+                  "pm.test(\"answered by the rules: no LLM call, $0\", () => {",
+                  "  pm.expect(r.path).to.eql(\"rules\");",
+                  "  pm.expect(r.usage.costUsd).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-02-image-pull-backoff/deployment/web\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Scenario 02-image-pull-backoff: expects root cause `image-pull-backoff` on the **rules** path."
+          }
+        },
+        {
+          "name": "03-crashloop-missing-env → crashloop-exit",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"root cause is crashloop-exit\", () => pm.expect(r.finding && r.finding.rootCause).to.eql(\"crashloop-exit\"));",
+                  "pm.test(\"answered by the rules: no LLM call, $0\", () => {",
+                  "  pm.expect(r.path).to.eql(\"rules\");",
+                  "  pm.expect(r.usage.costUsd).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-03-crashloop-missing-env/deployment/billing-api\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Scenario 03-crashloop-missing-env: expects root cause `crashloop-exit` on the **rules** path."
+          }
+        },
+        {
+          "name": "04-missing-secret → missing-secret",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"root cause is missing-secret\", () => pm.expect(r.finding && r.finding.rootCause).to.eql(\"missing-secret\"));",
+                  "pm.test(\"answered by the rules: no LLM call, $0\", () => {",
+                  "  pm.expect(r.path).to.eql(\"rules\");",
+                  "  pm.expect(r.usage.costUsd).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-04-missing-secret/deployment/orders-api\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Scenario 04-missing-secret: expects root cause `missing-secret` on the **rules** path."
+          }
+        },
+        {
+          "name": "05-missing-configmap-key → missing-configmap-key",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"root cause is missing-configmap-key\", () => pm.expect(r.finding && r.finding.rootCause).to.eql(\"missing-configmap-key\"));",
+                  "pm.test(\"answered by the rules: no LLM call, $0\", () => {",
+                  "  pm.expect(r.path).to.eql(\"rules\");",
+                  "  pm.expect(r.usage.costUsd).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-05-missing-configmap-key/deployment/catalog\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Scenario 05-missing-configmap-key: expects root cause `missing-configmap-key` on the **rules** path."
+          }
+        },
+        {
+          "name": "06-readiness-failing → readiness-failing",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"root cause is readiness-failing\", () => pm.expect(r.finding && r.finding.rootCause).to.eql(\"readiness-failing\"));",
+                  "pm.test(\"answered by the rules: no LLM call, $0\", () => {",
+                  "  pm.expect(r.path).to.eql(\"rules\");",
+                  "  pm.expect(r.usage.costUsd).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-06-readiness-failing/deployment/frontend\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Scenario 06-readiness-failing: expects root cause `readiness-failing` on the **rules** path."
+          }
+        },
+        {
+          "name": "07-liveness-restart → liveness-restart",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"root cause is liveness-restart\", () => pm.expect(r.finding && r.finding.rootCause).to.eql(\"liveness-restart\"));",
+                  "pm.test(\"answered by the rules: no LLM call, $0\", () => {",
+                  "  pm.expect(r.path).to.eql(\"rules\");",
+                  "  pm.expect(r.usage.costUsd).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-07-liveness-restart/deployment/search-indexer\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Scenario 07-liveness-restart: expects root cause `liveness-restart` on the **rules** path."
+          }
+        },
+        {
+          "name": "08-unschedulable-cpu → unschedulable",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"root cause is unschedulable\", () => pm.expect(r.finding && r.finding.rootCause).to.eql(\"unschedulable\"));",
+                  "pm.test(\"answered by the rules: no LLM call, $0\", () => {",
+                  "  pm.expect(r.path).to.eql(\"rules\");",
+                  "  pm.expect(r.usage.costUsd).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-08-unschedulable-cpu/deployment/ml-batch\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Scenario 08-unschedulable-cpu: expects root cause `unschedulable` on the **rules** path."
+          }
+        },
+        {
+          "name": "09-unschedulable-node-selector → unschedulable",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"root cause is unschedulable\", () => pm.expect(r.finding && r.finding.rootCause).to.eql(\"unschedulable\"));",
+                  "pm.test(\"answered by the rules: no LLM call, $0\", () => {",
+                  "  pm.expect(r.path).to.eql(\"rules\");",
+                  "  pm.expect(r.usage.costUsd).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-09-unschedulable-node-selector/deployment/gpu-inference\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Scenario 09-unschedulable-node-selector: expects root cause `unschedulable` on the **rules** path."
+          }
+        },
+        {
+          "name": "10-bad-rollout → bad-rollout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"root cause is bad-rollout\", () => pm.expect(r.finding && r.finding.rootCause).to.eql(\"bad-rollout\"));",
+                  "pm.test(\"answered by the rules: no LLM call, $0\", () => {",
+                  "  pm.expect(r.path).to.eql(\"rules\");",
+                  "  pm.expect(r.usage.costUsd).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-10-bad-rollout/deployment/checkout\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Scenario 10-bad-rollout: expects root cause `bad-rollout` on the **rules** path."
+          }
+        }
+      ]
+    },
+    {
+      "name": "LLM path",
+      "description": "Scenarios 11–12 are ambiguous on purpose: the rules are unsure, so the LLM agent runs (needs an LLM key on the server; costs up to $0.05 each).",
+      "item": [
+        {
+          "name": "11-dependency-dns → dependency-dns-misconfig",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"root cause is dependency-dns-misconfig\", () => pm.expect(r.finding && r.finding.rootCause).to.eql(\"dependency-dns-misconfig\"));",
+                  "pm.test(\"answered by the LLM agent within the $0.05 cap\", () => {",
+                  "  pm.expect(r.path).to.eql(\"llm\");",
+                  "  pm.expect(r.llm.calls).to.be.above(0);",
+                  "  pm.expect(r.usage.costUsd).to.be.at.most(0.05);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-11-dependency-dns/deployment/orders-api\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Scenario 11-dependency-dns: expects root cause `dependency-dns-misconfig` on the **llm** path."
+          }
+        },
+        {
+          "name": "12-probe-config-mixed → config-error-causes-probe-failure",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"root cause is config-error-causes-probe-failure\", () => pm.expect(r.finding && r.finding.rootCause).to.eql(\"config-error-causes-probe-failure\"));",
+                  "pm.test(\"answered by the LLM agent within the $0.05 cap\", () => {",
+                  "  pm.expect(r.path).to.eql(\"llm\");",
+                  "  pm.expect(r.llm.calls).to.be.above(0);",
+                  "  pm.expect(r.usage.costUsd).to.be.at.most(0.05);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-12-probe-config-mixed/deployment/gateway\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Scenario 12-probe-config-mixed: expects root cause `config-error-causes-probe-failure` on the **llm** path."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Failure modes",
+      "description": "What happens when the LLM is down: the rules-only report, flagged, never a crash.",
+      "item": [
+        {
+          "name": "12-probe-config-mixed with the LLM down → fallback",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"falls back to the rules-only report\", () => {",
+                  "  pm.expect(r.path).to.eql(\"fallback\");",
+                  "  pm.expect(r.flags).to.include.members([\"llm_unavailable\", \"ambiguous\"]);",
+                  "  pm.expect(r.usage.costUsd).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-12-probe-config-mixed/deployment/gateway\",\n  \"simulateLlmOutage\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "`simulateLlmOutage` makes the escalation fail the way a real outage does. The report is the rules-only answer, path `fallback`, flagged `llm_unavailable` and `ambiguous`, and costs nothing."
+          }
+        },
+        {
+          "name": "11-dependency-dns with the LLM down → fallback",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with a report\", () => pm.response.to.have.status(200));",
+                  "",
+                  "const r = pm.response.json();",
+                  "pm.collectionVariables.set(\"traceId\", r.traceId);",
+                  "pm.test(\"every claim cites evidence\", () => {",
+                  "  for (const f of [r.finding, ...r.alternatives].filter(Boolean)) for (const c of f.claims) pm.expect(c.evidenceIds).to.not.be.empty;",
+                  "});",
+                  "pm.test(\"falls back to the rules-only report\", () => {",
+                  "  pm.expect(r.path).to.eql(\"fallback\");",
+                  "  pm.expect(r.flags).to.include.members([\"llm_unavailable\", \"ambiguous\"]);",
+                  "  pm.expect(r.usage.costUsd).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-11-dependency-dns/deployment/orders-api\",\n  \"simulateLlmOutage\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "`simulateLlmOutage` makes the escalation fail the way a real outage does. The report is the rules-only answer, path `fallback`, flagged `llm_unavailable` and `ambiguous`, and costs nothing."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Reports",
+      "item": [
+        {
+          "name": "01-oom-killed as Markdown",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 Markdown\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.headers.get(\"Content-Type\")).to.include(\"text/markdown\");",
+                  "});",
+                  "pm.test(\"names the root cause\", () => pm.expect(pm.response.text()).to.include(\"## Root cause: `oom-killed`\"));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-01-oom-killed/deployment/report-worker\",\n  \"format\": \"markdown\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "The human-readable report: root cause, confidence, cited claims, suggested fix (not executed), evidence and run facts."
+          }
+        },
+        {
+          "name": "Last report by trace id (JSON)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with the stored report\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().traceId).to.eql(pm.collectionVariables.get(\"traceId\"));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/{{traceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "{{traceId}}"
+              ]
+            },
+            "description": "One of the last 100 reports, by the `traceId` of the last triage this collection ran."
+          }
+        },
+        {
+          "name": "Last report by trace id (Markdown)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 Markdown\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.text()).to.include(\"# Triage:\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/{{traceId}}?format=markdown",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "{{traceId}}"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "markdown"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Alertmanager webhook",
+      "item": [
+        {
+          "name": "Firing alert → triage in the background",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202 accepted\", () => pm.response.to.have.status(202));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"triages the firing alert's deployment\", () => {",
+                  "  pm.expect(body.accepted).to.have.lengthOf(1);",
+                  "  pm.expect(body.accepted[0].target).to.eql(\"kt-01-oom-killed/deployment/report-worker\");",
+                  "});",
+                  "pm.test(\"skips the resolved alert and the one without target labels\", () => {",
+                  "  pm.expect(body.skipped.map((s) => s.alert)).to.have.members([\"KubePodNotReady\", \"NoTargetLabels\"]);",
+                  "});",
+                  "pm.collectionVariables.set(\"webhookTraceId\", body.accepted[0] && body.accepted[0].traceId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhook/alertmanager",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhook",
+                "alertmanager"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": \"4\",\n  \"status\": \"firing\",\n  \"receiver\": \"kubetriage\",\n  \"alerts\": [\n    {\n      \"status\": \"firing\",\n      \"labels\": {\n        \"alertname\": \"KubePodCrashLooping\",\n        \"namespace\": \"kt-01-oom-killed\",\n        \"deployment\": \"report-worker\"\n      },\n      \"annotations\": {},\n      \"startsAt\": \"2026-12-11T10:00:00Z\",\n      \"fingerprint\": \"KubePodCrashLooping\"\n    },\n    {\n      \"status\": \"resolved\",\n      \"labels\": {\n        \"alertname\": \"KubePodNotReady\",\n        \"namespace\": \"kt-01-oom-killed\",\n        \"pod\": \"old-pod\"\n      },\n      \"annotations\": {},\n      \"startsAt\": \"2026-12-11T10:00:00Z\",\n      \"fingerprint\": \"KubePodNotReady\"\n    },\n    {\n      \"status\": \"firing\",\n      \"labels\": {\n        \"alertname\": \"NoTargetLabels\",\n        \"severity\": \"warning\"\n      },\n      \"annotations\": {},\n      \"startsAt\": \"2026-12-11T10:00:00Z\",\n      \"fingerprint\": \"NoTargetLabels\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Answers 202 at once. Each firing alert with a `namespace` and a `pod` or `deployment` label is triaged in the background; the rest are listed as skipped."
+          }
+        },
+        {
+          "name": "Webhook triage report",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 3000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"200 with the webhook's report\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const r = pm.response.json();",
+                  "  pm.expect(r.traceId).to.eql(pm.collectionVariables.get(\"webhookTraceId\"));",
+                  "  pm.expect(r.finding && r.finding.rootCause).to.eql(\"oom-killed\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/{{webhookTraceId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "{{webhookTraceId}}"
+              ]
+            },
+            "description": "The report of the alert triaged above. The pre-request script waits 3 s for it. A 404 means it is still running, or it failed (the server log has the reason, e.g. no cluster access)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "Input validation",
+      "item": [
+        {
+          "name": "Malformed target → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 bad_request\", () => { pm.response.to.have.status(400); pm.expect(pm.response.json().error).to.eql(\"bad_request\"); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"not a target\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Unknown field → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 bad_request\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kt-01-oom-killed/deployment/report-worker\",\n  \"execute\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Request bodies are strict: unknown fields are rejected, not ignored."
+          }
+        },
+        {
+          "name": "Webhook without alerts → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 bad_request\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/webhook/alertmanager",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "webhook",
+                "alertmanager"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": \"4\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Unknown trace id → 404",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 not_found\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/no-such-trace",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "no-such-trace"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Unknown report format → 400",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 bad_request\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/reports/no-such-trace?format=xml",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "reports",
+                "no-such-trace"
+              ],
+              "query": [
+                {
+                  "key": "format",
+                  "value": "xml"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Access control",
+      "description": [
+        "Needs the server started with `KUBETRIAGE_NAMESPACES` set to the namespaces it may triage, for example the twelve `kt-*` scenario namespaces. Without it every namespace is allowed and this request would triage `kube-system` (read-only, but not what this demo shows)."
+      ],
+      "item": [
+        {
+          "name": "Namespace outside the allow-list → 403",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"403 forbidden_namespace\", () => {",
+                  "  pm.response.to.have.status(403);",
+                  "  pm.expect(pm.response.json().error).to.eql(\"forbidden_namespace\");",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/triage",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "triage"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target\": \"kube-system/deployment/coredns\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
