@@ -249,6 +249,29 @@ spend at that many times `KUBETRIAGE_AGENT_MAX_COST_USD`.
 Every run logs one `triage complete` JSON line with `traceId`, `path`, `rootCause`, `confidence`,
 `flags`, `tokens`, `costUsd`, `uncitedClaims` and `durationMs`.
 
+**Postman collection** ([`postman/`](postman/)): every route with tests, for demos and manual
+testing. Import `kubetriage.postman_collection.json` and the `kubetriage.local` environment, set
+`apiToken` to the server's `KUBETRIAGE_API_TOKEN`, and run it against the eval scenarios. Folders:
+
+| Folder | Shows | Needs |
+|---|---|---|
+| Health and auth | `/healthz`; 401 without or with a wrong token | |
+| Rules path | Scenarios 01–10: root cause, `rules` path, $0, cited claims | `make scenarios` |
+| LLM path | Scenarios 11–12 answered by the agent within $0.05 | LLM key on the server |
+| Failure modes | 11 and 12 with the LLM down: rules-only report, `fallback`, `llm_unavailable` | |
+| Reports | Markdown report; `GET /reports/:traceId` as JSON and Markdown | |
+| Alertmanager webhook | 202, firing alert triaged in the background, resolved and unlabelled alerts skipped | |
+| Input validation | 400 for bad targets, unknown fields and formats; 404 for unknown trace ids | |
+| Access control | 403 outside `KUBETRIAGE_NAMESPACES` | server started with it set |
+
+From the command line, the way CI runs it against the in-cluster server:
+
+```bash
+npx --yes newman@6.2.3 run postman/kubetriage.postman_collection.json \
+  -e postman/kubetriage.local.postman_environment.json --env-var apiToken="$TOKEN" \
+  --folder "Health and auth" --folder "Rules path" --folder "Failure modes"
+```
+
 ### LLM agent
 
 When the rule engine is `ambiguous`, the agent (`src/agent/`) gets the redacted bundle plus the
