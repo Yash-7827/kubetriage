@@ -42,6 +42,9 @@ Every evidence item gets a stable id (`ev:pod:…`, `ev:event:3`, `ev:log:pod/co
 Rules and the LLM must cite those ids; the verifier drops anything uncited and the report lists
 what it removed. Design decisions are recorded in [`docs/decisions/`](docs/decisions/).
 
+To understand the code in depth, read the [handbook](docs/handbook/README.md): 13 chapters with
+architecture, sequence and decision diagrams for every module, flow and rule.
+
 ## Quickstart
 
 Prerequisites: Node 22.19+ (`.nvmrc`), `kubectl`, Docker Desktop with Kubernetes enabled
