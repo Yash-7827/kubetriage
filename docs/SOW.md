@@ -2,8 +2,6 @@
 
 Dec 9, 2026 · @Yash Sharma
 
-Build at Damco Challenge (Engineer track) · AI Engineer (Forward Deployed)
-
 ## 1. Summary
 
 **kubetriage** is an agentic incident-triage service for Kubernetes. When a workload fails, it gathers cluster evidence through the Kubernetes API, applies deterministic rules for known failure patterns, and calls an LLM agent only when the rules can't decide. It returns a root-cause report with cited evidence, a confidence level, a suggested fix and the run's cost. It is **read-only and suggest-only**: it never changes the cluster. Because it talks only to the Kubernetes API, the same code runs on GKE, EKS, AKS, Docker Desktop and `kind`.
@@ -13,7 +11,6 @@ Build at Damco Challenge (Engineer track) · AI Engineer (Forward Deployed)
 - When a pod fails, the on-call engineer runs the same sequence of commands: `get pods`, `describe`, `get events`, `logs --previous`, `rollout history`, and checks node pressure and quotas.
 - Getting to a cause takes 15–30 minutes, even though most incidents fall into a small set of known patterns (OOMKilled, bad image tag, missing Secret/ConfigMap, failing probe, unschedulable, bad rollout).
 - The commands are always the same, but connecting what they show still takes judgement. A plain script can't do that correlation, and handing an LLM raw prod logs with write access is not acceptable to a security review.
-- **Personal context:** this comes from production GKE platform work (cluster management, MongoDB replica set, API gateway, RBAC) across multiple client clusters.
 
 ## 3. Objectives
 
@@ -158,7 +155,7 @@ Scenarios are deployed to Docker Desktop Kubernetes locally (and `kind` in CI), 
 - Subagent / command: **review-agent-output** (checks redaction, citations, RBAC scope)
 - Eval loop runs on every PR and blocks a merge on an accuracy regression
 - `docs/decisions/`: short ADRs for key choices
-- `docs/agent-log.md`: what agents got wrong during the build and the instructions or checks added to prevent it. This is evidence for the interview.
+- `docs/agent-log.md`: what agents got wrong during the build and the instructions or checks added to prevent it.
 
 ## 12. Deliverables
 
@@ -167,11 +164,10 @@ Scenarios are deployed to Docker Desktop Kubernetes locally (and `kind` in CI), 
    - README: problem, architecture diagram, quick start on Docker Desktop, eval results, limitations
    - `CLAUDE.md`, agent commands, ADRs, agent log
 2. Video (target \~10 min): problem framing, system design, tradeoffs, failure modes, with a live demo including one failure case
-3. Submission email to hiring@damcogroup.com
 
 ## 13. Milestones
 
-The deadline isn't confirmed (ask the recruiter). The plan below assumes about 7 working days.
+The plan below assumes about 7 working days.
 
 | Day | Milestone | Exit criteria |
 | --- | --- | --- |
@@ -181,7 +177,7 @@ The deadline isn't confirmed (ask the recruiter). The plan below assumes about 7
 | 4 | LLM provider layer + agent with tools + budget | Scenarios 11–12 resolved via the LLM path |
 | 5 | Verifier, reporter, fallback paths, metrics | Failure-mode table behaviour demonstrated |
 | 6 | Eval harness in CI, Helm chart, README, ADRs | Eval report generated in CI |
-| 7 | Video script, recording, submission | Email sent |
+| 7 | Video script and recording | Demo video recorded |
 
 ## 14. Acceptance criteria
 
@@ -212,6 +208,5 @@ The deadline isn't confirmed (ask the recruiter). The plan below assumes about 7
 
 ## 17. Open questions
 
-- Submission deadline: \[to confirm with recruiter\]
 - Video length conflict (5–10 min stated vs 12–17 min of sections): \[to confirm\]
 - LLM API access: Anthropic key and/or AWS Bedrock access available? \[to confirm\]

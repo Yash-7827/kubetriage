@@ -130,10 +130,10 @@ read-only, redaction placement, K8s API over cloud SDKs, provider abstraction.
 - Fresh clone test: `git clone … && make cluster-check scenarios eval` in < 15 min
 - Run `/review` on the whole repo, then fix what it finds
 - Record the demo: one rules-path scenario, one LLM-path scenario, and the outage fallback
-- Push the public repo, email hiring@damcogroup.com
+- Push the public repo
 
 ## 3. Rules for yourself
 - Never accept code you can't explain line by line.
 - If the agent "passes" something, run it yourself.
 - Don't let scope creep in (UI, auto-fix): write it in the v2 roadmap instead.
-- Keep `docs/agent-log.md` honest; it's your best interview material.
+- Keep `docs/agent-log.md` honest; it shows what went wrong and how it was fixed.
